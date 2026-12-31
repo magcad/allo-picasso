@@ -2,6 +2,7 @@
 //
 // game    : { id, n, order: [pid], players: { pid: { name, av } }, rounds, pace }
 // entries : Map « album-tour » → { k: 't', v } phrase | { k: 'd', o } dessin | { k: 'x' } rien
+//           avec e: 1 tant que l'auteur a rouvert sa feuille pour la modifier
 
 export const PACES = {
   calme: { label: 'Tranquille', first: 90, draw: 150, tell: 75 },
@@ -37,7 +38,12 @@ export const keyOf = (album, step) => `${album}-${step}`;
 
 /** Joueurs dont on attend encore la feuille à ce tour. */
 export function missing(game, entries, step) {
-  return game.order.filter((pid) => !entries.has(keyOf(albumFor(game, pid, step), step)));
+  // Une feuille du tour suivant existe : la table a avancé, une réouverture arrive trop tard.
+  const passed = game.order.some((_, album) => entries.has(keyOf(album, step + 1)));
+  return game.order.filter((pid) => {
+    const entry = entries.get(keyOf(albumFor(game, pid, step), step));
+    return !entry || (entry.e && !passed);
+  });
 }
 
 /** Premier tour incomplet, ou `rounds` quand tout est rendu. */
@@ -127,10 +133,11 @@ export function shuffle(list) {
 export function cleanEntry(raw) {
   if (!raw || typeof raw !== 'object') return null;
   if (raw.k === 'x') return { k: 'x' };
-  if (raw.k === 't' && typeof raw.v === 'string' && raw.v.trim()) return { k: 't', v: raw.v.trim().slice(0, MAX_TEXT) };
+  const open = raw.e ? { e: 1 } : {};
+  if (raw.k === 't' && typeof raw.v === 'string' && raw.v.trim()) return { k: 't', v: raw.v.trim().slice(0, MAX_TEXT), ...open };
   if (raw.k === 'd' && Array.isArray(raw.o) && raw.o.length && raw.o.length < 5000
     && raw.o.every((op) => Array.isArray(op) && op.length >= 4 && op.length % 2 === 0 && op.every(Number.isFinite))) {
-    return { k: 'd', o: raw.o };
+    return { k: 'd', o: raw.o, ...open };
   }
   return null;
 }

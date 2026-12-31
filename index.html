@@ -9,8 +9,24 @@
 <meta property="og:title" content="Gribouille">
 <meta property="og:description" content="Le téléphone arabe dessiné, à jouer en famille.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="app.css">
-<script type="module" src="src/main.js"></script>
+<link rel="stylesheet" href="app.css?v=2026-12-31.2">
+<!-- GitHub Pages garde les fichiers 10 min en cache : la version évite de mélanger ancien et nouveau code. -->
+<script type="importmap">
+{ "imports": {
+  "./src/album.js": "./src/album.js?v=2026-12-31.2",
+  "./src/draw.js": "./src/draw.js?v=2026-12-31.2",
+  "./src/game.js": "./src/game.js?v=2026-12-31.2",
+  "./src/ideas.js": "./src/ideas.js?v=2026-12-31.2",
+  "./src/main.js": "./src/main.js?v=2026-12-31.2",
+  "./src/mqtt.js": "./src/mqtt.js?v=2026-12-31.2",
+  "./src/qr.js": "./src/qr.js?v=2026-12-31.2",
+  "./src/room.js": "./src/room.js?v=2026-12-31.2",
+  "./src/screens.js": "./src/screens.js?v=2026-12-31.2",
+  "./src/ui.js": "./src/ui.js?v=2026-12-31.2",
+  "./src/version.js": "./src/version.js?v=2026-12-31.2"
+} }
+</script>
+<script type="module">import './src/main.js';</script>
 </head>
 <body>
 <div id="app"><p class="loading">Chargement…</p></div>

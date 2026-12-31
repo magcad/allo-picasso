@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { VERSION } from '../src/version.js';
 import * as G from '../src/game.js';
 import { connectPacket, publishPacket, splitPackets, parsePublish } from '../src/mqtt.js';
 import { derive, seal, unseal, newCode, parseCode } from '../src/room.js';
@@ -30,6 +32,22 @@ test('le tour avance quand tout le monde a rendu', () => {
   assert.deepEqual(G.missing(g, e, 0), ['p2']);
   e.set('2-0', { k: 'x' });
   assert.equal(G.currentStep(g, e), 1);
+});
+
+test('une feuille rouverte retient la table, sauf si le tour suivant a commencé', () => {
+  const g = make(3); const e = new Map([['0-0', T('a')], ['1-0', { ...T('b'), e: 1 }], ['2-0', T('c')]]);
+  assert.deepEqual(G.missing(g, e, 0), ['p1']);
+  assert.equal(G.currentStep(g, e), 0);
+  e.set('0-1', D);
+  assert.equal(G.currentStep(g, e), 1);
+  assert.deepEqual(G.cleanEntry({ ...T('b'), e: 1 }), { ...T('b'), e: 1 });
+  assert.deepEqual(G.cleanEntry(T('b')), T('b'));
+});
+
+test('index.html charge tous les modules dans la version annoncée', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  for (const file of readdirSync(new URL('../src', import.meta.url))) assert.ok(html.includes(`"./src/${file}?v=${VERSION}"`), file);
+  assert.ok(html.includes(`app.css?v=${VERSION}`));
 });
 
 test('après un tour sauté, on repart de la dernière vraie feuille', () => {

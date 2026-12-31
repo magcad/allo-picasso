@@ -18,6 +18,8 @@ Rien à installer, aucun compte. Inspiré du principe de Gartic Phone, sans lien
 
 Sans télé, « Créer une partie » sur un téléphone suffit : la révélation défile sur tous les écrans.
 
+Tant que tout le monde n'a pas validé, « Modifier » permet de reprendre sa phrase ou son dessin.
+
 **Un téléphone s'éteint, change de réseau, recharge la page ?** Il retrouve sa place et son dessin
 en cours. S'il ne revient pas, « Passer son tour » apparaît chez ceux qui attendent. Un joueur qui
 change de téléphone rejoint avec le code et choisit « Je suis … ».
@@ -44,6 +46,8 @@ src/ideas.js    phrases proposées                              src/qr.js  QR co
 ```bash
 python tools/serve.py     # http://localhost:8127
 node --test               # règles, protocole, chiffrement
+
+À chaque mise en ligne, changer la version dans `src/version.js` et `index.html` (un test le vérifie).
 ```
 
 `test/partie.html` joue une partie entière avec quatre joueurs et une télé, à travers les vrais

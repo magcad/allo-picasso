@@ -31,6 +31,7 @@ export const app = {
   players: new Map(), // pid → { name, av, j, seen }
   game: null,
   entries: new Map(),
+  skips: new Set(), // feuilles que la table a décidé de ne plus attendre
   votes: new Map(),
   reveal: null, // { p: 'a' | 'v' | 'e', a, s, n }
   settings: memory.get('reglages', { pace: 'normal', rounds: 0 }),
@@ -123,8 +124,10 @@ function receiveGame(raw) {
   if (now && !now.lobby) app.room.forget(now.id);
   app.game = next;
   app.entries = new Map();
+  app.skips = new Set();
   app.votes = new Map();
   app.reveal = null;
+  pace = { floor: 0, next: 0, since: 0 };
   if (next.lobby) return;
   // Nos propres feuilles d'avant un rechargement, au cas où elles n'étaient pas parties.
   for (const [key, value] of Object.entries(memory.get(`rendu.${next.id}`, {}))) {
@@ -136,8 +139,13 @@ function receiveGame(raw) {
 
 function addEntry(key, entry) {
   if (!entry || !/^\d+-\d+$/.test(key)) return;
-  if (entry.k === 'x' && app.entries.has(key)) return; // une vraie feuille l'emporte
-  app.entries.set(key, entry);
+  const known = app.entries.get(key);
+  if (entry.k === 'x') {
+    app.skips.add(key);
+    // Une vraie feuille l'emporte ; en cours de modification, on garde sa version validée.
+    if (known) { if (known.e) app.entries.set(key, { ...known, e: 0 }); return; }
+  }
+  app.entries.set(key, app.skips.has(key) && entry.e ? { ...entry, e: 0 } : entry);
 }
 
 function receiveReveal(raw) {
@@ -174,16 +182,40 @@ function publishGame(game) {
 
 export function submit(step, entry) {
   const key = G.keyOf(G.albumFor(app.game, app.me.pid, step), step);
-  if (app.entries.has(key) && app.entries.get(key).k !== 'x') return;
+  const known = app.entries.get(key);
+  if (known && known.k !== 'x' && !known.e) return;
+  hand(key, entry);
+}
+
+function hand(key, entry) {
   app.entries.set(key, entry);
   memory.set(`rendu.${app.game.id}`, { ...memory.get(`rendu.${app.game.id}`, {}), [key]: entry });
   app.room.put(app.game.id, `e-${key}`, entry);
   refresh();
 }
 
+/** Ma feuille de ce tour, si elle est rendue ou rouverte. */
+export const mySheet = (s) => app.entries.get(G.keyOf(G.albumFor(app.game, app.me.pid, s), s));
+
+/** On peut reprendre sa feuille tant que la table n'est pas passée au tour suivant. */
+export function canReopen(s) {
+  const entry = mySheet(s);
+  if (!entry || entry.k === 'x' || entry.e || !app.room.connected || step() !== s) return false;
+  const allowed = duration(app.me.pid, s);
+  return !allowed || (Date.now() - startedAt(s)) / 1000 < allowed - 3;
+}
+
+/** La version validée reste jointe : si l'auteur disparaît en pleine modification, elle sert. */
+export function reopen(s) {
+  if (!canReopen(s)) return;
+  const key = G.keyOf(G.albumFor(app.game, app.me.pid, s), s);
+  app.skips.delete(key);
+  hand(key, { ...mySheet(s), e: 1 });
+}
+
 export function skip(pid, step) {
   const key = G.keyOf(G.albumFor(app.game, pid, step), step);
-  if (app.entries.has(key)) return;
+  if (app.entries.has(key) && !app.entries.get(key).e) return;
   addEntry(key, { k: 'x' });
   app.room.put(app.game.id, `x-${key}`, { k: 'x' });
   refresh();
@@ -205,7 +237,20 @@ export function vote(value) {
 
 // ---- Chronomètre ------------------------------------------------------------------------
 
-export const step = () => G.currentStep(app.game, app.entries);
+// Quelqu'un peut rouvrir sa feuille à l'instant où le dernier joueur rend la sienne : on accepte
+// de revenir en arrière pendant 3 s. Au-delà (message retardé par un réseau coupé), le tour est
+// acquis, et personne ne se fait arracher le dessin suivant.
+const SETTLE_MS = 3000;
+let pace = { floor: 0, next: 0, since: 0 };
+
+export function step() {
+  if (app.reveal) return app.game.rounds;
+  const s = Math.max(pace.floor, G.currentStep(app.game, app.entries));
+  if (s < pace.next) memory.drop(`debut.${app.game.id}.${pace.next}`); // son chrono repartira de zéro
+  if (s !== pace.next) { pace.next = s; pace.since = Date.now(); }
+  if (s > pace.floor && Date.now() - pace.since > SETTLE_MS) pace.floor = s;
+  return s;
+}
 
 /** Début du tour vu de cet écran, gardé en mémoire : recharger ne redonne pas de temps. */
 export function startedAt(s) {

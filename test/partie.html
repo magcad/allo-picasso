@@ -33,6 +33,7 @@ async function run() {
   if (stop === 'lobby') return;
   if (q.get('cas') === 'chrono') return chrono(P);
   if (q.get('cas') === 'absent') return absent(P);
+  if (q.get('cas') === 'modif') return modif(P);
   const boss = await until('chef', () => P.find((f) => btn(f, 'C’est parti')));
   btn(boss, 'C’est parti').click();
   for (let s = 0; s < N; s++) {
@@ -71,6 +72,33 @@ async function chrono(P) {
   if (!P.some((f) => $(f, '.order').textContent.includes('pas envoyée'))) throw new Error('phrase commencée perdue'); log('phrase commencée récupérée');
 }
 const scribbleText = (f, v) => { const t = $(f, 'textarea'); t.value = v; };
+// Chacun peut reprendre sa feuille tant que la table n'a pas avancé.
+async function modif(P) {
+  await start(P); const at = (s) => () => P.every((f) => $(f, '.progress')?.textContent.startsWith(`Tour ${s} `) && screen(f) === 'task');
+  const fini = (f) => btn(f, 'J’ai fini').click();
+  await until('tour 1', at(1)); const [a, b, c, d] = P;
+  [a, b, c].forEach((f, i) => { $(f, 'textarea').value = `version une ${i}`; fini(f); });
+  (await until('Modifier', () => btn(a, 'Modifier ma phrase'))).click();
+  await until('phrase retrouvée', () => $(a, 'textarea')?.value === 'version une 0');
+  await until('les autres le voient', () => $(b, '.people').textContent.includes('modifie')); log('modification visible chez les autres');
+  $(d, 'textarea').value = 'version une 3'; fini(d); await wait(2500);
+  if (screen(a) !== 'task' || screen(d) !== 'wait') throw new Error('la table n’a pas attendu'); log('la table attend');
+  $(a, 'textarea').value = 'version corrigée'; fini(a); await until('tour 2', at(2));
+  if (!P.some((f) => $(f, '.order').textContent.includes('version corrigée'))) throw new Error('correction perdue'); log('phrase corrigée transmise');
+  P.slice(0, 3).forEach((f, i) => { scribble(f, i); fini(f); });
+  // Réouverture et dernière validation au même instant.
+  (await until('Modifier', () => btn(a, 'Modifier mon dessin'))); scribble(d, 4);
+  btn(a, 'Modifier mon dessin').click(); fini(d); log('réouverture et dernière validation simultanées');
+  await wait(3500); const seen = P.map(screen).join(); if (seen !== 'task,wait,wait,wait') throw new Error(`écrans divergents : ${seen}`);
+  if ($(a, 'button[aria-label="Annuler"]').disabled) throw new Error('dessin perdu');
+  scribble(a, 7); fini(a); await until('tour 3', at(3)); log('tour 3 partout');
+  // L'auteur disparaît en pleine modification : sa version validée sert.
+  P.slice(0, 3).forEach((f, i) => { $(f, 'textarea').value = `gardée ${i}`; fini(f); });
+  (await until('Modifier', () => btn(a, 'Modifier ma phrase'))).click(); await wait(800); a.remove(); P.shift(); fill(d); fini(d); log('l’auteur disparaît en modifiant');
+  (await until('Ne plus attendre', () => btn(b, 'Ne plus attendre'), 60000)).click();
+  await until('tour 4', at(4)); if (!P.every((f) => $(f, '.order').textContent.length)) throw new Error('consigne vide'); log('la version validée a servi');
+}
+const fill = (f) => { $(f, 'textarea').value = 'dernière'; };
 // Un joueur disparaît pour de bon : on passe son tour une fois, puis plus personne ne l'attend.
 async function absent(P) {
   const boss = await start(P, 'libre'); await until('tour 1', () => P.every((f) => screen(f) === 'task'));

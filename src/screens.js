@@ -6,6 +6,7 @@ import * as G from './game.js';
 import {
   app, memory, AVATARS, setMe, online, isChief, chief, playing, enter, join, quit, startGame, backToLobby,
   submit, skip, revealAt, moveReveal, vote, step, startedAt, duration, late, takeSeat, newCode, parseCode,
+  mySheet, canReopen, reopen,
 } from './main.js';
 import { formatCode } from './room.js';
 import { h, swap, toast, clock, confetti } from './ui.js';
@@ -188,15 +189,16 @@ function task(s) {
   const { task: kind, from } = G.assignment(app.entries, G.albumFor(app.game, app.me.pid, s), s);
   const time = timer(s);
   const draftKey = `brouillon.${app.game.id}.${s}`;
+  const before = mySheet(s); // présente si l'on modifie une feuille déjà validée
   let sent = false;
   const send = (entry) => { if (!sent) { sent = true; submit(s, entry); } };
   const bar = h('header.bar', {}, progress(s), time.el);
 
   if (kind === 'draw') {
-    const board = pad(memory.get(draftKey, []), (ops) => memory.set(draftKey, ops));
+    const board = pad(memory.get(draftKey) ?? [...(before?.o ?? [])], (ops) => memory.set(draftKey, ops));
     const done = (auto) => {
       const { ops } = board;
-      if (!ops.length) { if (auto) send({ k: 'x' }); else toast('La feuille est encore blanche.'); return; }
+      if (!ops.length) { if (auto) send(before?.o?.length ? { k: 'd', o: before.o } : { k: 'x' }); else toast('La feuille est encore blanche.'); return; }
       send({ k: 'd', o: ops });
     };
     return {
@@ -207,7 +209,7 @@ function task(s) {
   }
 
   const field = h('textarea', {
-    maxLength: G.MAX_TEXT, rows: 3, value: memory.get(draftKey, ''), enterkeyhint: 'done',
+    maxLength: G.MAX_TEXT, rows: 3, value: memory.get(draftKey) ?? before?.v ?? '', enterkeyhint: 'done',
     placeholder: kind === 'first' ? 'Une phrase à faire dessiner…' : 'Ce dessin montre…',
     'aria-label': kind === 'first' ? 'Ta phrase' : 'Ta description',
     oninput: () => memory.set(draftKey, field.value),
@@ -218,6 +220,7 @@ function task(s) {
     const value = field.value.trim();
     if (value) send({ k: 't', v: value });
     else if (!auto) toast('Écris quelque chose d’abord.');
+    else if (before?.v) send({ k: 't', v: before.v });
     else send(kind === 'first' ? { k: 't', v: idea() } : { k: 'x' });
   };
   return {
@@ -235,24 +238,27 @@ function roster(s, el) {
   const waiting = G.missing(app.game, app.entries, s);
   swap(el, app.game.order.map((pid) => {
     const busy = waiting.includes(pid);
+    const editing = busy && app.entries.get(G.keyOf(G.albumFor(app.game, pid, s), s))?.e;
     return h(busy ? 'li' : 'li.done', {}, h('b', {}, who(pid).av), who(pid).name,
-      h('small', {}, !busy ? 'fini' : online(pid) ? 'en cours…' : 'écran éteint'),
-      busy && !app.tv && pid !== app.me.pid && late(pid, s) && h('button.mini', { onclick: () => skip(pid, s) }, 'Passer son tour'));
+      h('small', {}, !busy ? 'fini' : !online(pid) ? 'écran éteint' : editing ? 'modifie…' : 'en cours…'),
+      busy && !app.tv && pid !== app.me.pid && late(pid, s) && h('button.mini', { onclick: () => skip(pid, s) }, editing ? 'Ne plus attendre' : 'Passer son tour'));
   }));
 }
 
 function wait(s) {
   const people = h('ul.people');
   const time = timer(s);
-  const mine = app.entries.get(G.keyOf(G.albumFor(app.game, app.me.pid, s), s));
+  const mine = mySheet(s);
+  const edit = h('button', { onclick: () => reopen(s) }, mine?.k === 'd' ? 'Modifier mon dessin' : 'Modifier ma phrase');
   let painted = 0;
   return {
     el: h('main.play', {}, h('header.bar', {}, progress(s), time.el),
       h('h2', {}, 'C’est envoyé !'),
       mine?.k === 'd' ? picture(mine.o, 480) : mine?.k === 't' ? h('p.bubble', {}, mine.v) : h('p.lead', {}, 'Pas de feuille ce tour-ci, la suite arrive.'),
+      edit,
       h('section.card', {}, h('h2', {}, 'On attend tout le monde'), people)),
-    update() { roster(s, people); },
-    tick() { time.left(); if (Date.now() - painted > 2000) { painted = Date.now(); roster(s, people); } },
+    update() { roster(s, people); edit.hidden = !canReopen(s); },
+    tick() { time.left(); edit.hidden = !canReopen(s); if (Date.now() - painted > 2000) { painted = Date.now(); roster(s, people); } },
   };
 }
 
