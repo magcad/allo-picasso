@@ -16,7 +16,7 @@ export const memory = {
   drop(prefix) { Object.keys(localStorage).filter((k) => k.startsWith(NS + prefix)).forEach((k) => localStorage.removeItem(k)); },
 };
 
-export const AVATARS = ['🦊', '🐻', '🐸', '🐼', '🦁', '🐷', '🐵', '🦉', '🐙', '🦄', '🐝', '🐢', '🦀', '🐳', '🦖', '🐧', '🐨', '🦩', '🐭', '🐰', '🍄', '🌵', '🤖', '👻'];
+export const AVATARS = ['🦊', '🦆', '🐻', '🐸', '🐼', '🦁', '🐷', '🐵', '🦉', '🐙', '🦄', '🐝', '🐢', '🦀', '🐳', '🦖', '🐧', '🐨', '🦩', '🐭', '🐰', '🍄', '🌵', '🤖', '👻'];
 const HEARTBEAT_MS = 12000;
 const OFFLINE_MS = 45000;
 
