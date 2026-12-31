@@ -216,12 +216,112 @@ export const IDEAS = [
   'Un panda qui repeint un zèbre',
 ];
 
+// Mode Prophéties : se lit après un prénom. Au présent et sans accord (« e » ou pas « e » ?).
+export const PREDICTIONS = [
+  'gagne un marathon en pantoufles',
+  'adopte un crocodile et le promène en laisse',
+  'ouvre un salon de coiffure pour moutons',
+  'traverse la Manche sur un matelas gonflable',
+  'apprend le violon et fait fuir tout le quartier',
+  'découvre un trésor en cherchant ses clés',
+  'fait une conférence devant deux mille pingouins',
+  'bat le record du monde de sieste debout',
+  'répare une fusée avec du ruban adhésif',
+  'perd une partie d’échecs contre un pigeon',
+  'invente la machine à plier les draps-housses',
+  'part camper et oublie la tente',
+  'devient dentiste pour requins',
+  'fait le tour de France en tracteur tondeuse',
+  'reçoit un appel des extraterrestres pendant le dîner',
+  'dresse une armée d’escargots',
+  'prend un thé avec le roi d’Angleterre',
+  'passe à la télé avec du persil entre les dents',
+  'repeint sa maison en rose par erreur',
+  'adopte douze hérissons',
+  'cuisine un gâteau plus haut que la tour Eiffel',
+  'danse la salsa avec un robot',
+  'se perd trois jours dans un magasin de meubles',
+  'apprend à parler aux chèvres',
+  'fait du trampoline avec un orchestre',
+  'sauve un village d’une invasion de canards',
+  'devient pilote de montgolfière',
+  'rate son train et rentre à dos de chameau',
+  'joue dans un film avec un gorille',
+  'gagne un concours de grimaces',
+  'construit une cabane au sommet d’un arbre',
+  'fait du ski nautique derrière une baleine',
+  'tombe dans une cuve de chocolat',
+  'adopte un bébé dragon',
+  'dirige une chorale de grenouilles',
+  'part sur la Lune et oublie son casque',
+  'gagne une course contre une autruche',
+  'enferme ses clés dans le frigo',
+  'fait un pique-nique au sommet d’un volcan',
+  'devient pirate le week-end',
+  'se dispute avec un perroquet',
+  'fait pousser une citrouille grosse comme une voiture',
+  'apprend le karaté à une mamie',
+  'fait un numéro de cirque avec un poulet',
+  'traverse le désert en trottinette',
+  'se fait voler son sandwich par une mouette',
+  'invente une danse que tout le monde copie',
+  'ouvre un hôtel pour fantômes',
+  'coupe un ruban et tout le bâtiment s’écroule',
+  'part en vacances avec la valise de quelqu’un d’autre',
+  'gagne une étoile avec sa purée ratée',
+  'fait la sieste dans une vitrine de magasin',
+  'adopte un lama qui dort dans le salon',
+  'fait un bonhomme de neige en plein mois d’août',
+  'prend un selfie avec un ours très mécontent',
+  'passe son permis poids lourd et livre des nuages',
+  'affronte un chevalier avec une baguette de pain',
+  'devient magicien et fait disparaître la voiture',
+  'trouve un dinosaure dans son jardin',
+  'fait du vélo sur un fil au-dessus des chutes du Niagara',
+  'remplace le Père Noël au pied levé',
+  'plante un arbre à saucisses',
+  'apprend à nager à un chat',
+  'fait un concert dans un ascenseur en panne',
+  'gagne un duel de batailles d’eau contre des pompiers',
+  'descend une piste noire sur une bouée canard',
+  'donne un cours de yoga à des éléphants',
+  'devient gardien de phare avec une vache',
+  'mange une raclette avec des astronautes',
+  'traverse Paris en pyjama',
+  'construit un château de sable et s’y installe',
+  'fait la course avec une tortue et perd',
+  'ouvre une école pour super-héros maladroits',
+  'fait éclater tous les ballons d’un mariage',
+  'gagne un poney à la tombola',
+  'se réveille avec une moustache géante',
+  'fait du surf sur une planche à repasser',
+  'devient l’idole d’une colonie de fourmis',
+  'nettoie les vitres d’un gratte-ciel en rollers',
+  'attrape un poisson plus grand que son bateau',
+  'remporte un tournoi de cache-cache et reste introuvable',
+  'transforme son salon en patinoire',
+  'fait un discours et son pantalon tombe',
+  'apprend à conduire une grue et déplace la maison du voisin',
+  'fait un défilé de mode en combinaison de plongée',
+  'devient capitaine d’une équipe de curling pour chiens',
+  'prend un bain avec un hippopotame',
+  'invente le fromage qui chante',
+  'joue de la trompette pour réveiller une marmotte',
+  'rencontre un yéti et lui prête une écharpe',
+  'fait le ménage avec un jet privé',
+  'arrête un voleur avec un poireau',
+  'gagne aux quilles avec une pastèque',
+  'fait une soupe pour tout un stade',
+  'part à la chasse aux papillons et ramène un aigle',
+  'ouvre une boulangerie sous l’eau',
+];
+
 // Chacun reçoit son propre paquet, comme des cartes : personne ne voit une idée proposée à un
 // autre, sinon on devinerait de qui vient la phrase, ou ce qu'il a refusé. Pas besoin de se
 // concerter : tous les téléphones battent le même paquet, à partir du code de la partie.
 const PER_GAME = 48;
 
-function shuffled(seed) {
+function shuffled(list, seed) {
   let state = 2166136261;
   for (const c of seed) state = Math.imul(state ^ c.codePointAt(0), 16777619) >>> 0;
   const random = () => {
@@ -230,7 +330,7 @@ function shuffled(seed) {
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
-  const deck = [...IDEAS];
+  const deck = [...list];
   for (let i = deck.length - 1; i > 0; i -= 1) {
     const j = Math.floor(random() * (i + 1));
     [deck[i], deck[j]] = [deck[j], deck[i]];
@@ -242,8 +342,9 @@ function shuffled(seed) {
  *  (`game.n` augmente de 2 à chaque fois) et piochent la suite du paquet. */
 export function ideasFor(game, pid, code) {
   const round = Math.floor(game.n / 2);
-  const games = Math.floor(IDEAS.length / PER_GAME);
-  const deck = shuffled(`${code}/${Math.floor(round / games)}`);
+  const list = game.mode === 'propheties' ? PREDICTIONS : IDEAS;
+  const games = Math.floor(list.length / PER_GAME);
+  const deck = shuffled(list, `${code}/${Math.floor(round / games)}`);
   const start = (round % games) * PER_GAME;
   const seat = game.order.indexOf(pid);
   return deck.slice(start, start + PER_GAME).filter((_, i) => i % game.order.length === seat);

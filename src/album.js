@@ -1,7 +1,7 @@
 // Souvenirs : un album devient une grande image, et les parties finies restent sur le téléphone.
 
 import { picture } from './draw.js';
-import { pages } from './game.js';
+import { pages, oracle, prophecyYear, de } from './game.js';
 
 const WIDTH = 1080;
 const TITLE = '"Titan One", "Arial Rounded MT Bold", sans-serif';
@@ -70,13 +70,18 @@ export function albumImage(game, entries, album) {
     const lines = wrap(ctx, entry.v, WIDTH - 200);
     return { who, lines, height: 90 + lines.length * 64 + 50 };
   });
+  const fate = oracle(game, entries, album);
+  if (fate) {
+    const lines = wrap(ctx, `« ${fate.entry.v} »`, WIDTH - 200);
+    blocks.push({ who: { ...game.players[fate.by], color: '#231335' }, fate: true, lines, height: 90 + lines.length * 64 + 100 });
+  }
   canvas.width = WIDTH;
   canvas.height = 280 + blocks.reduce((sum, b) => sum + b.height + 40, 0) + 30;
   decor(ctx, canvas.height);
   panel(ctx, 50, 106, WIDTH - 100, 140, '#231335');
   ctx.fillStyle = '#ffc914';
   ctx.font = `400 56px ${TITLE}`;
-  ctx.fillText(`L’album de ${game.players[game.order[album]].name}`, 90, 172, WIDTH - 180);
+  ctx.fillText(`L’album ${de(game.players[game.order[album]].name)}`, 90, 172, WIDTH - 180);
   ctx.fillStyle = '#ffffff';
   ctx.font = `500 32px ${BODY}`;
   ctx.fillText(`Allô Picasso ?  ${new Date(game.t ?? Date.now()).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}`, 90, 222);
@@ -85,7 +90,12 @@ export function albumImage(game, entries, album) {
     panel(ctx, 50, y, WIDTH - 100, block.height, block.who.color);
     ctx.fillStyle = '#231335';
     ctx.font = `600 36px ${BODY}`;
-    ctx.fillText(`${block.who.av ?? ''} ${block.who.name}`, 90, y + 60, WIDTH - 200);
+    if (block.fate) {
+      ctx.fillStyle = '#ffc914';
+      ctx.fillText(`🔮 En ${prophecyYear(game.t)}, il est écrit que…`, 90, y + 60, WIDTH - 200);
+      ctx.fillText(`Ainsi sera le destin de ${block.who.av ?? ''} ${block.who.name}`, 90, y + block.height - 36, WIDTH - 200);
+      ctx.fillStyle = '#ffffff';
+    } else ctx.fillText(`${block.who.av ?? ''} ${block.who.name}`, 90, y + 60, WIDTH - 200);
     if (block.ops) {
       panel(ctx, 150, y + 86, 780, 766, '#ffffff');
       ctx.drawImage(picture(block.ops), 170, y + 99, 740, 740);

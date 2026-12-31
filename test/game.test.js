@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { VERSION } from '../src/version.js';
-import { IDEAS, ideasFor } from '../src/ideas.js';
+import { IDEAS, PREDICTIONS, ideasFor } from '../src/ideas.js';
 import * as G from '../src/game.js';
 import { connectPacket, publishPacket, splitPackets, parsePublish } from '../src/mqtt.js';
 import { derive, seal, unseal, newCode, parseCode } from '../src/room.js';
@@ -49,6 +49,36 @@ test('index.html charge tous les modules dans la version annoncée', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   for (const file of readdirSync(new URL('../src', import.meta.url))) assert.ok(html.includes(`"./src/${file}?v=${VERSION}"`), file);
   assert.ok(html.includes(`app.css?v=${VERSION}`));
+});
+
+test('prophéties : chacun est prédit une fois, par un autre, et ne dessine pas son propre sort', () => {
+  for (let n = 3; n <= 16; n += 1) {
+    const g = { ...make(n), mode: 'propheties' };
+    const fates = g.order.map((_, a) => G.fated(g, a));
+    assert.equal(new Set(fates).size, n);
+    fates.forEach((pid, a) => { assert.notEqual(pid, g.order[a]); assert.notEqual(pid, G.holder(g, a, 1)); });
+    const ideas = g.order.flatMap((pid) => ideasFor(g, pid, 'ABC234'));
+    assert.equal(new Set(ideas).size, ideas.length);
+    assert.ok(ideas.every((i) => PREDICTIONS.includes(i) && i.length < 100));
+  }
+  assert.equal(G.prophecyYear(new Date(2026, 11, 31)), 2027);
+  assert.equal(G.prophecyYear(new Date(2027, 0, 1)), 2027);
+  assert.deepEqual(['Inès', 'Élodie', 'Zoé'].map(G.de), ['d’Inès', 'd’Élodie', 'de Zoé']);
+});
+
+test('prophéties : l’oracle clôt l’album avec la dernière phrase ; rien ne change en classique', () => {
+  const e = new Map();
+  for (let a = 0; a < 4; a += 1) { e.set(`${a}-0`, T('départ')); e.set(`${a}-1`, D); e.set(`${a}-2`, T(`fin ${a}`)); e.set(`${a}-3`, D); }
+  const g = { ...make(4), mode: 'propheties' };
+  const list = G.acts(g, e, 2);
+  assert.equal(list.length, 5);
+  assert.equal(list[4].entry.v, 'fin 2');
+  assert.ok(list[4].drawing);
+  assert.equal(G.acts(make(4), e, 2).length, 4);
+  let at = { p: 'a', a: 0, s: 1 }; let count = 0;
+  while (at.p === 'a') { at = G.nextReveal(g, e, at); count += 1; }
+  assert.equal(count, 20);
+  assert.equal(G.acts(g, new Map([['0-0', { k: 'x' }]]), 0).length, 0);
 });
 
 test('personne ne reçoit une idée proposée à un autre, ni déjà vue aux parties précédentes', () => {

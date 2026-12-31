@@ -1,6 +1,6 @@
 // Règles du jeu, sans écran ni réseau : que des fonctions pures, testées par test/.
 //
-// game    : { id, n, order: [pid], players: { pid: { name, av } }, rounds, pace }
+// game    : { id, n, order: [pid], players: { pid: { name, av } }, rounds, pace, mode }
 // entries : Map « album-tour » → { k: 't', v } phrase | { k: 'd', o } dessin | { k: 'x' } rien
 //           avec e: 1 tant que l'auteur a rouvert sa feuille pour la modifier
 
@@ -10,6 +10,8 @@ export const PACES = {
   vif: { label: 'Rapide', first: 40, draw: 60, tell: 30 },
   libre: { label: 'Sans chrono', first: 0, draw: 0, tell: 0 },
 };
+
+export const MODES = { classique: 'Classique', propheties: 'Prophéties' };
 
 export const MIN_PLAYERS = 3;
 export const MAX_TEXT = 120;
@@ -32,6 +34,19 @@ export const holder = (game, album, step) => game.order[mod(album + offsets(game
 export function albumFor(game, pid, step) {
   const seat = game.order.indexOf(pid);
   return seat < 0 ? -1 : mod(seat - offsets(game.order.length)[step], game.order.length);
+}
+
+/** Mode Prophéties : celui dont l'album prédit l'avenir. Chacun est nommé une seule fois, jamais
+ *  par lui-même, et c'est le dernier à qui l'album passerait : il ne dessine pas son propre sort. */
+export const fated = (game, album) => holder(game, album, game.order.length - 1);
+
+/** « de Zoé », mais « d’Inès ». */
+export const de = (name) => (/^[aeiou]/i.test(name.normalize('NFD')) ? `d’${name}` : `de ${name}`);
+
+/** Année prédite : en décembre, la suivante. */
+export function prophecyYear(t = Date.now()) {
+  const day = new Date(t);
+  return day.getFullYear() + (day.getMonth() === 11 ? 1 : 0);
 }
 
 export const keyOf = (album, step) => `${album}-${step}`;
@@ -72,6 +87,22 @@ export function pages(game, entries, album) {
   return out;
 }
 
+/** Carte finale du mode Prophéties : la dernière phrase écrite, et le dessin qui l'a suivie. */
+export function oracle(game, entries, album) {
+  if (game.mode !== 'propheties') return null;
+  const list = pages(game, entries, album);
+  const told = list.filter((p) => p.entry.k === 't');
+  if (!told.length) return null;
+  const last = list[list.length - 1];
+  return { key: `${album}-oracle`, oracle: true, entry: told[told.length - 1].entry, drawing: last.entry.k === 'd' ? last.entry : null, by: fated(game, album) };
+}
+
+/** Tout ce que la révélation fait défiler pour un album. */
+export function acts(game, entries, album) {
+  const end = oracle(game, entries, album);
+  return [...pages(game, entries, album), ...(end ? [end] : [])];
+}
+
 export function allDrawings(game, entries) {
   const out = [];
   for (let album = 0; album < game.order.length; album += 1) {
@@ -84,7 +115,7 @@ export function allDrawings(game, entries) {
 /** Position suivante de la révélation. */
 export function nextReveal(game, entries, at) {
   if (at.p !== 'a') return at;
-  if (at.s < pages(game, entries, at.a).length) return { p: 'a', a: at.a, s: at.s + 1 };
+  if (at.s < acts(game, entries, at.a).length) return { p: 'a', a: at.a, s: at.s + 1 };
   if (at.a + 1 < game.order.length) return { p: 'a', a: at.a + 1, s: 1 };
   return { p: 'v', a: at.a, s: at.s };
 }
@@ -92,7 +123,7 @@ export function nextReveal(game, entries, at) {
 export function prevReveal(game, entries, at) {
   if (at.p !== 'a') return at;
   if (at.s > 1) return { p: 'a', a: at.a, s: at.s - 1 };
-  if (at.a > 0) return { p: 'a', a: at.a - 1, s: Math.max(1, pages(game, entries, at.a - 1).length) };
+  if (at.a > 0) return { p: 'a', a: at.a - 1, s: Math.max(1, acts(game, entries, at.a - 1).length) };
   return at;
 }
 

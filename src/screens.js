@@ -130,10 +130,16 @@ function lobby() {
       app.settings[key] = key === 'rounds' ? Number(select.value) : select.value;
       memory.set('reglages', app.settings);
     } }, ...options.map(([value, label]) => h('option', { value }, label)));
-    select.value = String(app.settings[key]);
+    select.value = String(app.settings[key] ?? options[0][0]);
     return select;
   };
+  const about = h('p.hint', {}, 'Chacun prédit l’avenir d’un joueur tiré au sort. À la fin, la dernière phrase de l’album devient la prophétie officielle.');
+  const mode = setting('mode', [['classique', 'Classique'], ['propheties', `Prophéties ${G.prophecyYear()} 🔮`]]);
+  const explain = () => { about.hidden = mode.value !== 'propheties'; };
+  mode.addEventListener('change', explain);
+  explain();
   const controls = h('div.stack', {},
+    h('div.settings', {}, h('label', {}, 'Mode de jeu', mode)), about,
     h('div.settings', {},
       h('label', {}, 'Rythme', setting('pace', Object.entries(G.PACES).map(([k, p]) => [k, p.draw ? `${p.label}, ${p.draw} s` : p.label]))),
       h('label', {}, 'Tours', setting('rounds', [[0, 'Automatique'], [4, '4 (court)'], [6, '6'], [8, '8'], [10, '10'], [12, '12']]))),
@@ -189,7 +195,11 @@ function timer(s) {
 const progress = (s) => h('span.progress', {}, `Tour ${s + 1} sur ${app.game.rounds}`);
 
 function task(s) {
-  const { task: kind, from } = G.assignment(app.entries, G.albumFor(app.game, app.me.pid, s), s);
+  const album = G.albumFor(app.game, app.me.pid, s);
+  const { task: kind, from } = G.assignment(app.entries, album, s);
+  const seer = app.game.mode === 'propheties';
+  const year = G.prophecyYear(app.game.t);
+  const target = seer && kind === 'first' ? who(G.fated(app.game, album)).name : null;
   const time = timer(s);
   const draftKey = `brouillon.${app.game.id}.${s}`;
   const before = mySheet(s); // présente si l'on modifie une feuille déjà validée
@@ -212,8 +222,8 @@ function task(s) {
   }
 
   const field = h('textarea', {
-    maxLength: G.MAX_TEXT, rows: 3, value: memory.get(draftKey) ?? before?.v ?? '', enterkeyhint: 'done',
-    placeholder: kind === 'first' ? 'Une phrase à faire dessiner…' : 'Ce dessin montre…',
+    maxLength: G.MAX_TEXT, rows: 3, value: memory.get(draftKey) ?? before?.v ?? (target ? `${target} ` : ''), enterkeyhint: 'done',
+    placeholder: target ? `${target}…` : kind === 'first' ? 'Une phrase à faire dessiner…' : seer ? `En ${year}, …` : 'Ce dessin montre…',
     'aria-label': kind === 'first' ? 'Ta phrase' : 'Ta description',
     oninput: () => memory.set(draftKey, field.value),
     onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); done(false); } },
@@ -222,18 +232,21 @@ function task(s) {
     const mine = ideasFor(app.game, app.me.pid, app.code);
     const seen = memory.get(`idees.${app.game.id}`, 0);
     memory.set(`idees.${app.game.id}`, seen + 1);
-    return mine[seen % mine.length];
+    const found = mine[seen % mine.length];
+    return target ? `${target} ${found}` : found;
   };
   const done = (auto) => {
-    const value = field.value.trim();
+    const typed = field.value.trim();
+    const value = typed === target ? '' : typed; // le prénom seul, déjà écrit d'avance, ne compte pas
     if (value) send({ k: 't', v: value });
-    else if (!auto) toast('Écris quelque chose d’abord.');
+    else if (!auto) toast(target ? `Et alors, qu’arrive-t-il à ${target} ?` : 'Écris quelque chose d’abord.');
     else if (before?.v) send({ k: 't', v: before.v });
     else send(kind === 'first' ? { k: 't', v: idea() } : { k: 'x' });
   };
   return {
     el: h('main.play', {}, bar,
-      h('p.order.ask', {}, kind === 'first' ? 'Écris une phrase, la plus farfelue possible' : 'Mais qu’est-ce que c’est que ce dessin\u00a0?'),
+      h('p.order.ask', {}, target ? `Prédis l’année ${year} ${G.de(target)}` : kind === 'first' ? 'Écris une phrase, la plus farfelue possible' : seer ? `Que prédit ce dessin pour ${year}\u00a0?` : 'Mais qu’est-ce que c’est que ce dessin\u00a0?'),
+      target && h('p.hint', {}, 'Gentil et absurde. Personne ne sait encore que c’est toi.'),
       from && picture(from.o),
       field,
       kind === 'first' && h('button', { onclick: () => { field.value = idea(); memory.set(draftKey, field.value); } }, 'Donne-moi une idée'),
@@ -295,7 +308,7 @@ function tvplay() {
     el: h('main.tvplay', {}, h('header.bar', {}, logo(), h('p.bigcode', {}, formatCode(app.code))), title, time, people),
     update() {
       const s = Math.min(step(), app.game.rounds - 1);
-      title.textContent = s === 0 ? 'Chacun écrit sa phrase' : `Tour ${s + 1} sur ${app.game.rounds}`;
+      title.textContent = s === 0 ? (app.game.mode === 'propheties' ? `Chacun prédit l’année ${G.prophecyYear(app.game.t)} de quelqu’un` : 'Chacun écrit sa phrase') : `Tour ${s + 1} sur ${app.game.rounds}`;
       roster(s, people);
     },
     tick() {
@@ -311,7 +324,17 @@ function tvplay() {
 
 // ---- Révélation -------------------------------------------------------------------------
 
-function page({ entry, by }, animate) {
+function prophecy({ entry, drawing, by }) {
+  return h('article.page.oracle', {},
+    h('p.decree', {}, `🔮 En ${G.prophecyYear(app.game.t)}, il est écrit que…`),
+    h('p.bubble', {}, `« ${entry.v} »`),
+    app.tv && drawing && picture(drawing.o, 640),
+    h('p.fate', {}, 'Ainsi sera le destin de', tag(by)));
+}
+
+function page(item, animate) {
+  if (item.oracle) return prophecy(item);
+  const { entry, by } = item;
   return h(`article.page.${entry.k === 'd' ? 'drawn' : 'told'}`, { style: `--c:${hue(by)}` }, tag(by),
     entry.k === 'd' ? (animate ? replay(entry.o) : picture(entry.o, app.tv ? 800 : 640)) : h('p.bubble', {}, entry.v));
 }
@@ -340,16 +363,17 @@ function reveal() {
     leave() { document.removeEventListener('keydown', keys); },
     update() {
       const at = revealAt();
-      const list = G.pages(app.game, app.entries, at.a);
+      const list = G.acts(app.game, app.entries, at.a);
       const owner = app.game.order[at.a];
       const visible = Math.min(at.s, list.length);
       if (at.a !== shown.a || visible < shown.s) { swap(feed); swap(trail); shown = { a: at.a, s: 0 }; }
-      swap(title, `L’album de ${who(owner).name} `, h('small', {}, `${at.a + 1} sur ${app.game.order.length}`),
+      swap(title, `L’album ${G.de(who(owner).name)} `, h('small', {}, `${at.a + 1} sur ${app.game.order.length}`),
         // La phrase de départ reste sous les yeux : c'est tout le sel de la fin d'album.
         app.tv && visible > 1 && list[0].entry.k === 't' && h('span.origin', {}, `Au départ : « ${list[0].entry.v} »`));
       if (!list.length && !feed.childElementCount) feed.append(h('p.lead', {}, 'Album vide : personne n’a rendu sa feuille.'));
       for (; shown.s < visible; shown.s += 1) {
         const el = page(list[shown.s], shown.s === visible - 1);
+        if (list[shown.s].oracle) confetti(3000, 80);
         if (app.tv) {
           swap(feed, el);
           if (shown.s > 0) trail.append(page(list[shown.s - 1], false));
@@ -361,7 +385,7 @@ function reveal() {
       }
       const last = visible >= list.length;
       const may = app.tv || isChief() || owner === app.me.pid;
-      const label = !last ? 'Suite' : at.a + 1 < app.game.order.length ? 'Album suivant' : 'Passer aux votes';
+      const label = !last ? (list[visible]?.oracle ? 'Lire la prophétie' : 'Suite') : at.a + 1 < app.game.order.length ? 'Album suivant' : 'Passer aux votes';
       swap(controls, may
         ? h('div.row', {}, h('button', { onclick: back, 'aria-label': 'Revenir' }, '←'), h('button.primary', { onclick: forward }, label))
         : h('p.hint', {}, `${who(owner).name} fait défiler son album.`));
@@ -426,7 +450,7 @@ function end() {
   return {
     el: h('main.end', {}, title, prizes,
       h('section.card.standing', {}, h('h2', {}, 'Classement'), podium, ranking),
-      box && h('section.card', {}, h('h2', {}, 'Souvenirs'), h('p.hint', {}, 'Chaque album devient une image à garder. Ils restent aussi dans « Souvenirs », sur l’accueil.'), box),
+      box && h('section.card', {}, h('h2', {}, 'Souvenirs'), h('p.hint', {}, 'Chaque album devient une image à garder. Enregistre-les : la copie dans « Souvenirs », sur l’accueil, peut être effacée par le téléphone au bout de quelques jours.'), box),
       actions),
     update() {
       const now = JSON.stringify([...app.votes]);

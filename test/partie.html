@@ -4,7 +4,7 @@
      ?fin=lobby|task|reveal|vote pour s'arrêter plus tôt ; ?n=6 pour plus de joueurs. -->
 <pre id="log"></pre><div id="f"></div>
 <script type="module">
-const q = new URLSearchParams(location.search); const N = Number(q.get('n') ?? 4); const stop = q.get('fin'); const B = Number(q.get('base') ?? 900);
+const q = new URLSearchParams(location.search); const N = Number(q.get('n') ?? 4); const stop = q.get('fin'); const seer = q.get('mode') === 'propheties'; const M = N + (seer ? 1 : 0); const B = Number(q.get('base') ?? 900);
 const log = (m) => { document.getElementById('log').textContent += `${((Date.now() - t0) / 1000).toFixed(1)} s  ${m}\n`; };
 const t0 = Date.now(); const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 window.done = null; window.errors = [];
@@ -35,10 +35,16 @@ async function run() {
   if (q.get('cas') === 'absent') return absent(P);
   if (q.get('cas') === 'modif') return modif(P);
   const boss = await until('chef', () => P.find((f) => btn(f, 'C’est parti')));
+  const mode = $(boss, 'select'); mode.value = seer ? 'propheties' : 'classique'; mode.dispatchEvent(new Event('change'));
   btn(boss, 'C’est parti').click();
   for (let s = 0; s < N; s++) {
     await until(`tour ${s + 1}`, () => P.every((f) => $(f, '.progress')?.textContent.startsWith(`Tour ${s + 1} `) && screen(f) === 'task'), 20000); log(`tour ${s + 1} partout`);
     if (s === 0) { // chacun demande trois idées : aucune ne doit être proposée à deux joueurs
+      if (seer) {
+        const named = P.map((f) => $(f, 'textarea').value.trim());
+        if (new Set(named).size !== N || named.some((v, i) => !names.includes(v) || v === names[i])) throw new Error(`prénoms mal tirés : ${named}`);
+        btn(P[0], 'J’ai fini').click(); await wait(200); if (screen(P[0]) !== 'task') throw new Error('prénom seul accepté'); log(`prédictions pour ${named.join(', ')}`);
+      }
       const ideas = P.flatMap((f) => [1, 2, 3].map(() => { btn(f, 'idée').click(); return $(f, 'textarea').value; }));
       if (new Set(ideas).size !== N * 3 || ideas.some((i) => !i)) throw new Error('idée partagée'); log(`${ideas.length} idées, toutes différentes`);
     }
@@ -49,17 +55,21 @@ async function run() {
         await until('retour après rechargement', () => screen(f) === 'task' && $(f, '.pad-sheet'), 20000);
         if ($(f, 'button[aria-label="Annuler"]').disabled) throw new Error('brouillon perdu'); log('rechargement en plein dessin : brouillon retrouvé');
       } else if ($(f, '.pad-sheet')) scribble(f, i + s);
-      else if (s === 0) { if (i) $(f, 'textarea').value = `La phrase farfelue numéro ${i + 1}`; else btn(f, 'idée').click(); } else $(f, 'textarea').value = `Je crois que c’est un truc ${s}${i}`;
+      else if (s === 0) { if (seer) btn(f, 'idée').click(); else if (i) $(f, 'textarea').value = `La phrase farfelue numéro ${i + 1}`; else btn(f, 'idée').click(); } else $(f, 'textarea').value = `Je crois que c’est un truc ${s}${i}`;
       btn(f, 'J’ai fini').click(); await wait(40);
     }
   }
   await until('révélation', () => [tv, ...P].every((f) => screen(f) === 'reveal'), 20000); log('révélation partout');
-  for (let i = 0; i < N * N; i++) {
-    if (i === N * 2 - 1 && stop === 'reveal') return;
-    const f = i % 2 ? tv : boss; const label = i % N < N - 1 ? 'Suite' : i === N * N - 1 ? 'votes' : 'Album suivant';
+  for (let i = 0; i < N * M; i++) {
+    if (i === M * 2 - 1 && stop === 'reveal') return;
+    const f = i % 2 ? tv : boss; const label = i % M < M - 1 ? (seer && i % M === M - 2 ? 'Lire la prophétie' : 'Suite') : i === N * M - 1 ? 'votes' : 'Album suivant';
     (await until(`bouton ${label} (${i})`, () => btn(f, label))).click();
-    const last = i % N === N - 1; const over = i === N * N - 1;
-    await until(`page ${i + 2} partout`, () => P.every((g) => (over ? screen(g) === 'vote' : $$(g, '.page').length === (last ? 1 : (i % N) + 2)))); await wait(520);
+    const last = i % M === M - 1; const over = i === N * M - 1;
+    await until(`page ${i + 2} partout`, () => P.every((g) => (over ? screen(g) === 'vote' : $$(g, '.page').length === (last ? 1 : (i % M) + 2)))); await wait(520);
+    if (seer && i === M - 2) {
+      const told = $$(P[0], '.told .bubble').pop().textContent; const said = [tv, ...P].map((g) => $(g, '.oracle .bubble').textContent);
+      if (said.some((v) => v !== `« ${told} »`)) throw new Error(`oracle différent : ${said}`); log(`oracle partout : ${told}`);
+    }
   }
   await until('vote', () => P.every((f) => screen(f) === 'vote')); log('vote');
   if (stop === 'vote') return;
@@ -70,7 +80,7 @@ async function run() {
   if (stop === 'end') return;
   btn(boss, 'Rejouer').click(); await until('retour au salon', () => [tv, ...P].every((f) => screen(f) === 'lobby')); log('retour au salon');
 }
-const start = async (P, pace) => { const boss = await until('chef', () => P.find((f) => btn(f, 'C’est parti'))); if (pace) { const s = $(boss, 'select'); s.value = pace; s.dispatchEvent(new Event('change')); } btn(boss, 'C’est parti').click(); return boss; };
+const start = async (P, pace) => { const boss = await until('chef', () => P.find((f) => btn(f, 'C’est parti'))); if (pace) { const s = $$(boss, 'select')[1]; s.value = pace; s.dispatchEvent(new Event('change')); } btn(boss, 'C’est parti').click(); return boss; };
 // Personne ne touche à rien : à la fin du chrono, tout part tout seul.
 async function chrono(P) {
   await start(P, 'vif'); await until('tour 1', () => P.every((f) => screen(f) === 'task')); scribbleText(P[1], 'commencée mais pas envoyée');

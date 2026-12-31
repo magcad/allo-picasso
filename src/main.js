@@ -180,6 +180,7 @@ export function startGame() {
     players: Object.fromEntries(list.map(([pid, p]) => [pid, { name: p.name, av: p.av }])),
     rounds: Math.max(3, Math.min(wanted, order.length)),
     pace: app.settings.pace,
+    mode: G.MODES[app.settings.mode] ? app.settings.mode : 'classique',
   });
 }
 

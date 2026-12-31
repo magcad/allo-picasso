@@ -17,6 +17,9 @@ Rien à installer, aucun compte. Inspiré du principe de Gartic Phone, sans lien
 
 Sans télé, « Créer une partie » sur un téléphone suffit : la révélation défile sur tous les écrans.
 
+**Mode Prophéties** (choisi au salon par celui qui lance) : chacun prédit l'année à venir d'un joueur
+tiré au sort. La prédiction se déforme, et la dernière phrase de l'album devient l'oracle officiel.
+
 Tant que tout le monde n'a pas validé, « Modifier » permet de reprendre sa phrase ou son dessin.
 
 **Un téléphone s'éteint, change de réseau, recharge la page ?** Il retrouve sa place et son dessin
@@ -51,7 +54,7 @@ node --test               # règles, protocole, chiffrement
 ```
 
 `test/partie.html` joue une partie entière avec quatre joueurs et une télé, à travers les vrais
-relais (`?n=8`, `?cas=absent`, `?cas=chrono`). `?j=2` dans l'adresse du jeu donne un second joueur
+relais (`?n=8`, `?mode=propheties`, `?cas=absent`, `?cas=chrono`, `?cas=modif`). `?j=2` dans l'adresse du jeu donne un second joueur
 dans le même navigateur.
 
 Le jeu s'est d'abord appelé Gribouille : ce nom reste dans les clés de stockage du navigateur et du

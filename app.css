@@ -135,6 +135,12 @@ button.swatch.on { transform: scale(1.14); box-shadow: 0 0 0 4px #ffc914; }
 .page .av { background: #fff; }
 .told::after { content: ""; position: absolute; left: 40px; bottom: -14px; border: 15px solid transparent; border-top-color: var(--c); border-bottom: 0; border-left-width: 4px; }
 .drawn { transform: rotate(-1.1deg); } .drawn:nth-child(4n) { transform: rotate(1.1deg); }
+/* La carte d'oracle : nuit et or, elle tranche avec tout le reste. */
+.oracle { background: var(--ink); color: #fff; border: 6px solid #ffc914; padding: 22px 18px; gap: 16px; }
+.oracle .bubble { font-size: 30px; line-height: 1.15; }
+.decree { font: 400 20px/1.2 var(--title); color: #ffc914; }
+.fate { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 18px; }
+.oracle .av { background: #ffc914; }
 .feed { display: grid; gap: 24px; padding: 4px 2px; }
 .reveal { padding-bottom: 130px; }
 .controls { position: fixed; inset: auto 0 0; padding: 12px 16px max(14px, env(safe-area-inset-bottom)); background: var(--ground); z-index: 2; }
@@ -207,6 +213,9 @@ button.choice { display: grid; gap: 8px; padding: 10px; text-align: left; align-
 .tv .feed .page { padding: 2vh; max-width: 100%; border-radius: 4vh; }
 .tv .feed .drawn .sheet { width: 54vh; }
 .tv .feed .told { padding: 5vh 4vw; } .tv .feed .told .bubble { font-size: 7.5vh; }
+.tv .feed .oracle { padding: 4vh 4vw; border-width: 1vh; gap: 2.4vh; justify-items: center; text-align: center; }
+.tv .oracle .decree { font-size: 4.4vh; } .tv .oracle .bubble { font-size: 5.4vh; } .tv .oracle .fate { font-size: 3vh; justify-content: center; } .tv .oracle .fate .tag { font-size: 3.6vh; }
+.tv .oracle .sheet { width: 25vh; }
 .tv .controls { position: static; grid-column: 1 / -1; padding: 0; background: none; } .tv .controls .row { justify-content: flex-end; max-width: none; }
 .tv .controls .primary { flex: 0 0 auto; }
 .tv h3 { font-size: 3vh; }
