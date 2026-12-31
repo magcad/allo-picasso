@@ -11,7 +11,7 @@ import {
 import { formatCode } from './room.js';
 import { h, swap, toast, clock, confetti } from './ui.js';
 import { pad, picture, replay } from './draw.js';
-import { IDEAS } from './ideas.js';
+import { ideasFor } from './ideas.js';
 import { qrImage } from './qr.js';
 import { albumFile, saveFiles, shelf } from './album.js';
 import { VERSION } from './version.js';
@@ -218,7 +218,12 @@ function task(s) {
     oninput: () => memory.set(draftKey, field.value),
     onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); done(false); } },
   });
-  const idea = () => IDEAS[Math.floor(Math.random() * IDEAS.length)];
+  const idea = () => {
+    const mine = ideasFor(app.game, app.me.pid, app.code);
+    const seen = memory.get(`idees.${app.game.id}`, 0);
+    memory.set(`idees.${app.game.id}`, seen + 1);
+    return mine[seen % mine.length];
+  };
   const done = (auto) => {
     const value = field.value.trim();
     if (value) send({ k: 't', v: value });

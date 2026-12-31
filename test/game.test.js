@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { VERSION } from '../src/version.js';
+import { IDEAS, ideasFor } from '../src/ideas.js';
 import * as G from '../src/game.js';
 import { connectPacket, publishPacket, splitPackets, parsePublish } from '../src/mqtt.js';
 import { derive, seal, unseal, newCode, parseCode } from '../src/room.js';
@@ -48,6 +49,25 @@ test('index.html charge tous les modules dans la version annoncée', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   for (const file of readdirSync(new URL('../src', import.meta.url))) assert.ok(html.includes(`"./src/${file}?v=${VERSION}"`), file);
   assert.ok(html.includes(`app.css?v=${VERSION}`));
+});
+
+test('personne ne reçoit une idée proposée à un autre, ni déjà vue aux parties précédentes', () => {
+  assert.equal(new Set(IDEAS).size, IDEAS.length);
+  assert.ok(IDEAS.length >= 240 && IDEAS.every((i) => i.length <= G.MAX_TEXT));
+  for (let n = 3; n <= 16; n += 1) {
+    const seen = [];
+    for (let k = 0; k < 5; k += 1) {
+      const g = { ...make(n), n: 1 + 2 * k };
+      for (const pid of g.order) {
+        const mine = ideasFor(g, pid, 'ABC234');
+        assert.ok(mine.length >= 3, `${n} joueurs : ${mine.length} idées`);
+        assert.deepEqual(mine, ideasFor(g, pid, 'ABC234'));
+        seen.push(...mine);
+      }
+    }
+    assert.equal(new Set(seen).size, seen.length);
+  }
+  assert.notDeepEqual(ideasFor(make(4), 'p0', 'ABC234'), ideasFor(make(4), 'p0', 'ABC235'));
 });
 
 test('après un tour sauté, on repart de la dernière vraie feuille', () => {

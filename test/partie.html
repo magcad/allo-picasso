@@ -38,6 +38,10 @@ async function run() {
   btn(boss, 'C’est parti').click();
   for (let s = 0; s < N; s++) {
     await until(`tour ${s + 1}`, () => P.every((f) => $(f, '.progress')?.textContent.startsWith(`Tour ${s + 1} `) && screen(f) === 'task'), 20000); log(`tour ${s + 1} partout`);
+    if (s === 0) { // chacun demande trois idées : aucune ne doit être proposée à deux joueurs
+      const ideas = P.flatMap((f) => [1, 2, 3].map(() => { btn(f, 'idée').click(); return $(f, 'textarea').value; }));
+      if (new Set(ideas).size !== N * 3 || ideas.some((i) => !i)) throw new Error('idée partagée'); log(`${ideas.length} idées, toutes différentes`);
+    }
     if (s === 1 && stop === 'task') return;
     for (const [i, f] of P.entries()) {
       if (s === 1 && i === 2) { // rechargement en plein dessin : le brouillon doit survivre
