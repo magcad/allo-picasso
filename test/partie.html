@@ -1,0 +1,86 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><title>Banc : une partie complète</title>
+<style>body{margin:0;background:#333;color:#fff;font:14px system-ui}#f{display:flex;flex-wrap:wrap;gap:6px}iframe{border:0;width:375px;height:667px;background:#fff}iframe.tv{width:1280px;height:720px}</style>
+<!-- Quatre joueurs et une télé, pilotés par les vrais boutons, à travers les vrais relais.
+     ?fin=lobby|task|reveal|vote pour s'arrêter plus tôt ; ?n=6 pour plus de joueurs. -->
+<pre id="log"></pre><div id="f"></div>
+<script type="module">
+const q = new URLSearchParams(location.search); const N = Number(q.get('n') ?? 4); const stop = q.get('fin'); const B = Number(q.get('base') ?? 900);
+const log = (m) => { document.getElementById('log').textContent += `${((Date.now() - t0) / 1000).toFixed(1)} s  ${m}\n`; };
+const t0 = Date.now(); const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+window.done = null; window.errors = [];
+const until = async (what, f, ms = 15000) => { const a = Date.now(); for (;;) { let v; try { v = f(); } catch { v = null; } if (v) return v; if (Date.now() - a > ms) throw new Error(`délai dépassé : ${what}`); await wait(60); } };
+Object.keys(localStorage).filter((k) => k.startsWith(`gribouille${B / 100}`)).forEach((k) => localStorage.removeItem(k));
+const frame = (url, cls = '') => { const f = document.createElement('iframe'); f.className = cls; f.src = url; document.getElementById('f').append(f); f.addEventListener('load', () => f.contentWindow.addEventListener('error', (e) => errors.push(e.message))); return f; };
+const $ = (f, s) => f.contentDocument?.querySelector(s); const $$ = (f, s) => [...(f.contentDocument?.querySelectorAll(s) ?? [])];
+const btn = (f, t) => $$(f, 'button').find((b) => b.textContent.includes(t) && !b.disabled);
+const screen = (f) => f.contentDocument?.getElementById('app')?.dataset.screen;
+const names = ['Papi', 'Mamie', 'Léa', 'Tonton Jean', 'Zoé', 'Marc', 'Inès', 'Paul', 'Jo', 'Mia', 'Max', 'Eva'];
+function scribble(f, seed) {
+  const c = $(f, '.pad-sheet'); const b = c.getBoundingClientRect(); const W = f.contentWindow;
+  const ev = (t, x, y) => c.dispatchEvent(new W.PointerEvent(t, { pointerId: 1, button: t === 'pointerdown' ? 0 : -1, bubbles: true, cancelable: true, clientX: b.left + x * b.width, clientY: b.top + y * b.height }));
+  const loop = (cx, cy, r) => { ev('pointerdown', cx + r, cy); for (let i = 1; i <= 40; i++) ev('pointermove', cx + r * Math.cos(i / 40 * 6.3), cy + r * Math.sin(i / 40 * 6.3)); ev('pointerup', cx + r, cy); };
+  loop(.5, .4, .25); loop(.42, .35, .04); loop(.58, .35, .04);
+  $$(f, '.swatch')[6 + seed % 9].click(); btn(f, '🪣').click(); ev('pointerdown', .5, .55); btn(f, '🪣').click(); loop(.5, .8, .12);
+}
+async function run() {
+  const tv = frame(`../?j=${B}#`, 'tv');
+  (await until('bouton télé', () => btn(tv, 'écran télé'))).click();
+  const code = (await until('code', () => $(tv, '.bigcode'))).textContent.replace(/\s/g, ''); log(`code ${code}`);
+  const P = [];
+  for (let i = 0; i < N; i++) P.push(frame(`../?j=${B + 1 + i}#${code}`));
+  await Promise.all(P.map(async (f, i) => { const input = await until('prénom', () => $(f, '.me input')); await wait(i * 120); input.value = names[i]; btn(f, 'Rejoindre la partie').click(); }));
+  await until('tous au salon', () => [tv, ...P].every((f) => $$(f, '.people li').length === N), 20000); log('tout le monde au salon');
+  if (stop === 'lobby') return;
+  if (q.get('cas') === 'chrono') return chrono(P);
+  if (q.get('cas') === 'absent') return absent(P);
+  const boss = await until('chef', () => P.find((f) => btn(f, 'C’est parti')));
+  btn(boss, 'C’est parti').click();
+  for (let s = 0; s < N; s++) {
+    await until(`tour ${s + 1}`, () => P.every((f) => $(f, '.progress')?.textContent.startsWith(`Tour ${s + 1} `) && screen(f) === 'task'), 20000); log(`tour ${s + 1} partout`);
+    if (s === 1 && stop === 'task') return;
+    for (const [i, f] of P.entries()) {
+      if (s === 1 && i === 2) { // rechargement en plein dessin : le brouillon doit survivre
+        scribble(f, i); await wait(80); f.contentWindow.location.reload(); await wait(300);
+        await until('retour après rechargement', () => screen(f) === 'task' && $(f, '.pad-sheet'), 20000);
+        if ($(f, 'button[aria-label="Annuler"]').disabled) throw new Error('brouillon perdu'); log('rechargement en plein dessin : brouillon retrouvé');
+      } else if ($(f, '.pad-sheet')) scribble(f, i + s);
+      else if (s === 0) { if (i) $(f, 'textarea').value = `La phrase farfelue numéro ${i + 1}`; else btn(f, 'idée').click(); } else $(f, 'textarea').value = `Je crois que c’est un truc ${s}${i}`;
+      btn(f, 'J’ai fini').click(); await wait(40);
+    }
+  }
+  await until('révélation', () => [tv, ...P].every((f) => screen(f) === 'reveal'), 20000); log('révélation partout');
+  for (let i = 0; i < N * N; i++) {
+    if (i === N * 2 - 1 && stop === 'reveal') return;
+    const f = i % 2 ? tv : boss; const label = i % N < N - 1 ? 'Suite' : i === N * N - 1 ? 'votes' : 'Album suivant';
+    (await until(`bouton ${label} (${i})`, () => btn(f, label))).click(); await wait(520);
+  }
+  await until('vote', () => P.every((f) => screen(f) === 'vote')); log('vote');
+  if (stop === 'vote') return;
+  for (const f of P) for (let i = 0; i < 3; i++) (await until('bulletin', () => $(f, '.choice'))).click();
+  await until('trophées', () => [tv, ...P].every((f) => screen(f) === 'end')); log('trophées partout');
+  const strip = (f) => $(f, '.prizes').textContent + $(f, '.ranking').textContent;
+  if (new Set([tv, ...P].map(strip)).size !== 1) throw new Error('résultats différents selon les écrans');
+  if (stop === 'end') return;
+  btn(boss, 'Rejouer').click(); await until('retour au salon', () => [tv, ...P].every((f) => screen(f) === 'lobby')); log('retour au salon');
+}
+const start = async (P, pace) => { const boss = await until('chef', () => P.find((f) => btn(f, 'C’est parti'))); if (pace) { const s = $(boss, 'select'); s.value = pace; s.dispatchEvent(new Event('change')); } btn(boss, 'C’est parti').click(); return boss; };
+// Personne ne touche à rien : à la fin du chrono, tout part tout seul.
+async function chrono(P) {
+  await start(P, 'vif'); await until('tour 1', () => P.every((f) => screen(f) === 'task')); scribbleText(P[1], 'commencée mais pas envoyée');
+  await until('envoi automatique', () => P.every((f) => $(f, '.pad-sheet')), 50000); log('fin du chrono : tour 2 partout');
+  if (!P.some((f) => $(f, '.order').textContent.includes('pas envoyée'))) throw new Error('phrase commencée perdue'); log('phrase commencée récupérée');
+}
+const scribbleText = (f, v) => { const t = $(f, 'textarea'); t.value = v; };
+// Un joueur disparaît pour de bon : on passe son tour une fois, puis plus personne ne l'attend.
+async function absent(P) {
+  const boss = await start(P, 'libre'); await until('tour 1', () => P.every((f) => screen(f) === 'task'));
+  const gone = P.find((f) => f !== boss); gone.remove(); P = P.filter((f) => f !== gone); log('un téléphone disparaît');
+  for (let s = 0; s < N; s++) {
+    await until(`tour ${s + 1}`, () => P.every((f) => $(f, '.progress')?.textContent.startsWith(`Tour ${s + 1} `) && screen(f) === 'task'), 20000); log(`tour ${s + 1}`);
+    for (const f of P) { if ($(f, '.pad-sheet')) scribble(f, 2); else $(f, 'textarea').value = `phrase ${s}`; btn(f, 'J’ai fini').click(); await wait(30); }
+    if (s === 0) { (await until('Passer son tour', () => btn(P[0], 'Passer son tour'), 65000)).click(); log('tour passé'); }
+  }
+  await until('révélation', () => P.every((f) => screen(f) === 'reveal')); log('révélation sans l’absent');
+}
+run().then(() => { window.done = 'OK'; log('OK'); }, (e) => { window.done = `ÉCHEC ${e.message}`; log(window.done); }).finally(() => { if (errors.length) log(`erreurs : ${errors.join(' | ')}`); });
+</script></html>

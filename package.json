@@ -1,0 +1,8 @@
+{
+  "name": "gribouille",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Téléphone arabe dessiné, à jouer en famille.",
+  "scripts": { "test": "node --test" }
+}

@@ -1,0 +1,145 @@
+// Règles du jeu, sans écran ni réseau : que des fonctions pures, testées par test/.
+//
+// game    : { id, n, order: [pid], players: { pid: { name, av } }, rounds, pace }
+// entries : Map « album-tour » → { k: 't', v } phrase | { k: 'd', o } dessin | { k: 'x' } rien
+
+export const PACES = {
+  calme: { label: 'Tranquille', first: 90, draw: 150, tell: 75 },
+  normal: { label: 'Normal', first: 60, draw: 90, tell: 45 },
+  vif: { label: 'Rapide', first: 40, draw: 60, tell: 30 },
+  libre: { label: 'Sans chrono', first: 0, draw: 0, tell: 0 },
+};
+
+export const MIN_PLAYERS = 3;
+export const MAX_TEXT = 120;
+
+/** 0, 1, N-1, 2, N-2… : tous les albums passent par des mains différentes, et l'on ne reçoit
+ *  pas toujours la feuille du même voisin comme avec une simple rotation. */
+export function offsets(count) {
+  const out = [0];
+  for (let i = 1; out.length < count; i += 1) {
+    out.push(i);
+    if (out.length < count) out.push(count - i);
+  }
+  return out;
+}
+
+const mod = (a, n) => ((a % n) + n) % n;
+
+export const holder = (game, album, step) => game.order[mod(album + offsets(game.order.length)[step], game.order.length)];
+
+export function albumFor(game, pid, step) {
+  const seat = game.order.indexOf(pid);
+  return seat < 0 ? -1 : mod(seat - offsets(game.order.length)[step], game.order.length);
+}
+
+export const keyOf = (album, step) => `${album}-${step}`;
+
+/** Joueurs dont on attend encore la feuille à ce tour. */
+export function missing(game, entries, step) {
+  return game.order.filter((pid) => !entries.has(keyOf(albumFor(game, pid, step), step)));
+}
+
+/** Premier tour incomplet, ou `rounds` quand tout est rendu. */
+export function currentStep(game, entries) {
+  for (let step = 0; step < game.rounds; step += 1) if (missing(game, entries, step).length) return step;
+  return game.rounds;
+}
+
+/** Ce que le joueur a sous les yeux : la dernière vraie feuille de l'album. Après un tour
+ *  sauté, on enchaîne donc sur la précédente au lieu de montrer une page blanche. */
+export function assignment(entries, album, step) {
+  for (let s = step - 1; s >= 0; s -= 1) {
+    const entry = entries.get(keyOf(album, s));
+    if (entry && entry.k !== 'x') return { task: entry.k === 't' ? 'draw' : 'tell', from: entry, fromStep: s };
+  }
+  return { task: 'first', from: null, fromStep: -1 };
+}
+
+/** Feuilles à montrer pour un album, dans l'ordre, avec leur auteur. */
+export function pages(game, entries, album) {
+  const out = [];
+  for (let step = 0; step < game.rounds; step += 1) {
+    const entry = entries.get(keyOf(album, step));
+    if (entry && entry.k !== 'x') out.push({ key: keyOf(album, step), step, entry, by: holder(game, album, step) });
+  }
+  return out;
+}
+
+export function allDrawings(game, entries) {
+  const out = [];
+  for (let album = 0; album < game.order.length; album += 1) {
+    const list = pages(game, entries, album);
+    list.forEach((page, i) => { if (page.entry.k === 'd') out.push({ ...page, album, prompt: list[i - 1]?.entry.v ?? '' }); });
+  }
+  return out;
+}
+
+/** Position suivante de la révélation. */
+export function nextReveal(game, entries, at) {
+  if (at.p !== 'a') return at;
+  if (at.s < pages(game, entries, at.a).length) return { p: 'a', a: at.a, s: at.s + 1 };
+  if (at.a + 1 < game.order.length) return { p: 'a', a: at.a + 1, s: 1 };
+  return { p: 'v', a: at.a, s: at.s };
+}
+
+export function prevReveal(game, entries, at) {
+  if (at.p !== 'a') return at;
+  if (at.s > 1) return { p: 'a', a: at.a, s: at.s - 1 };
+  if (at.a > 0) return { p: 'a', a: at.a - 1, s: Math.max(1, pages(game, entries, at.a - 1).length) };
+  return at;
+}
+
+/** Trophées (ex æquo compris) et classement. `votes` : Map pid → { b, f, w }. */
+export function results(game, entries, votes) {
+  const authors = new Map(allDrawings(game, entries).map((d) => [d.key, d.by]));
+  const score = new Map(game.order.map((pid) => [pid, 0]));
+  const tally = (field, ownerOf) => {
+    const counts = new Map();
+    for (const [voter, vote] of votes) {
+      const choice = vote?.[field];
+      const owner = choice == null ? undefined : ownerOf(choice);
+      if (!owner || owner === voter || !game.order.includes(voter)) continue;
+      counts.set(choice, (counts.get(choice) ?? 0) + 1);
+      score.set(owner, score.get(owner) + 1);
+    }
+    const best = Math.max(0, ...counts.values());
+    return { votes: best, winners: [...counts].filter(([, n]) => n === best).map(([choice]) => choice) };
+  };
+  return {
+    beau: tally('b', (key) => authors.get(key)),
+    drole: tally('f', (key) => authors.get(key)),
+    vrille: tally('w', (album) => game.order[album]),
+    ranking: [...score].map(([pid, points]) => ({ pid, points })).sort((a, b) => b.points - a.points),
+  };
+}
+
+export function shuffle(list) {
+  const out = [...list];
+  for (let i = out.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+/** Ce qui vient du réseau n'est retenu que bien formé. */
+export function cleanEntry(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  if (raw.k === 'x') return { k: 'x' };
+  if (raw.k === 't' && typeof raw.v === 'string' && raw.v.trim()) return { k: 't', v: raw.v.trim().slice(0, MAX_TEXT) };
+  if (raw.k === 'd' && Array.isArray(raw.o) && raw.o.length && raw.o.length < 5000
+    && raw.o.every((op) => Array.isArray(op) && op.length >= 4 && op.length % 2 === 0 && op.every(Number.isFinite))) {
+    return { k: 'd', o: raw.o };
+  }
+  return null;
+}
+
+export function cleanGame(raw) {
+  if (!raw || typeof raw.id !== 'string' || !/^[a-z0-9]{4,20}$/.test(raw.id) || !Number.isFinite(raw.n)) return null;
+  if (raw.lobby) return { id: raw.id, n: raw.n, lobby: true };
+  if (!Array.isArray(raw.order) || raw.order.length < 2 || !raw.players || !PACES[raw.pace]) return null;
+  if (!raw.order.every((pid) => typeof pid === 'string' && typeof raw.players[pid]?.name === 'string')) return null;
+  if (!Number.isInteger(raw.rounds) || raw.rounds < 2 || raw.rounds > raw.order.length) return null;
+  return raw;
+}
