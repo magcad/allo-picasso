@@ -1,4 +1,4 @@
-// Gribouille : état local, lien avec le salon, et choix de l'écran à montrer.
+// Allô Picasso ? : état local, lien avec le salon, et choix de l'écran à montrer.
 
 import * as G from './game.js';
 import { Room, newCode, parseCode } from './room.js';
@@ -7,6 +7,7 @@ import { keep } from './album.js';
 import { toast, confetti, h } from './ui.js';
 
 const query = new URLSearchParams(location.search);
+// Le jeu s'appelait Gribouille : la clé reste, pour garder prénoms et souvenirs déjà enregistrés.
 // `?j=2` donne un second joueur dans le même navigateur, pour les essais.
 const NS = `gribouille${query.get('j') ?? ''}.`;
 export const memory = {
@@ -39,6 +40,12 @@ export const app = {
 if (!stored) memory.set('moi', app.me);
 
 export const setMe = (patch) => { Object.assign(app.me, patch); memory.set('moi', app.me); };
+const HUES = ['#ffc914', '#4fe0d0', '#ff8fc0', '#ff9a3d', '#8fd14f', '#8db4ff', '#d3a4ff', '#ff7a6b'];
+/** Une couleur par joueur, la même sur tous les écrans. */
+export function hue(pid) {
+  const all = Object.keys(app.game?.players ?? Object.fromEntries(app.players)).sort();
+  return HUES[Math.max(0, all.indexOf(pid)) % HUES.length];
+}
 export const online = (pid) => pid === app.me.pid || Date.now() - (app.players.get(pid)?.seen ?? 0) < OFFLINE_MS;
 export const playing = () => Boolean(app.game?.order?.includes(app.me.pid));
 
@@ -151,7 +158,11 @@ function addEntry(key, entry) {
 function receiveReveal(raw) {
   if (!raw || !['a', 'v', 'e'].includes(raw.p) || ![raw.a, raw.s, raw.n].every(Number.isInteger)) return;
   if (raw.a < 0 || raw.a >= app.game.order.length) return;
-  if (!app.reveal || raw.n > app.reveal.n) app.reveal = raw;
+  // Deux appuis simultanés portent le même numéro : partout, la page la plus avancée gagne.
+  const rank = (r) => [r.n, 'ave'.indexOf(r.p), r.a, r.s];
+  const now = app.reveal && rank(app.reveal);
+  const diff = now ? rank(raw).map((v, i) => v - now[i]).find((d) => d !== 0) ?? 0 : 1;
+  if (diff > 0) app.reveal = raw;
 }
 
 // ---- Actions ----------------------------------------------------------------------------
@@ -324,6 +335,8 @@ function render() {
     current = { key, ...SCREENS[name](s === undefined ? undefined : Number(s)) };
     root.replaceChildren(current.el);
     root.dataset.screen = name;
+    document.documentElement.dataset.ground = name;
+    document.querySelector('meta[name=theme-color]').content = getComputedStyle(document.documentElement).getPropertyValue('--ground').trim();
     // Un défilement animé en cours (révélation) reprendrait la main après coup.
     const shownAt = Date.now();
     scrollTo(0, 0);

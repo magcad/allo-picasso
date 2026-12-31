@@ -53,7 +53,7 @@ def main() -> int:
     # libre quand 8127 est déjà pris par une autre session de développement.
     port = int(sys.argv[1]) if len(sys.argv) > 1 else int(os.environ.get("PORT") or 8127)
     handler = partial(Handler, directory=str(ROOT))
-    print(f"Gribouille sur http://localhost:{port}/  (Ctrl+C pour arrêter)")
+    print(f"Allô Picasso sur http://localhost:{port}/  (Ctrl+C pour arrêter)")
     ThreadingHTTPServer(("127.0.0.1", port), handler).serve_forever()
     return 0
 

@@ -96,26 +96,21 @@ export function prevReveal(game, entries, at) {
   return at;
 }
 
-/** Trophées (ex æquo compris) et classement. `votes` : Map pid → { b, f, w }. */
+/** Dessins gagnants (ex æquo compris) et classement. `votes` : Map pid → { b: clé du dessin }. */
 export function results(game, entries, votes) {
   const authors = new Map(allDrawings(game, entries).map((d) => [d.key, d.by]));
   const score = new Map(game.order.map((pid) => [pid, 0]));
-  const tally = (field, ownerOf) => {
-    const counts = new Map();
-    for (const [voter, vote] of votes) {
-      const choice = vote?.[field];
-      const owner = choice == null ? undefined : ownerOf(choice);
-      if (!owner || owner === voter || !game.order.includes(voter)) continue;
-      counts.set(choice, (counts.get(choice) ?? 0) + 1);
-      score.set(owner, score.get(owner) + 1);
-    }
-    const best = Math.max(0, ...counts.values());
-    return { votes: best, winners: [...counts].filter(([, n]) => n === best).map(([choice]) => choice) };
-  };
+  const counts = new Map();
+  for (const [voter, vote] of votes) {
+    const owner = authors.get(vote?.b);
+    if (!owner || owner === voter || !game.order.includes(voter)) continue;
+    counts.set(vote.b, (counts.get(vote.b) ?? 0) + 1);
+    score.set(owner, score.get(owner) + 1);
+  }
+  const best = Math.max(0, ...counts.values());
   return {
-    beau: tally('b', (key) => authors.get(key)),
-    drole: tally('f', (key) => authors.get(key)),
-    vrille: tally('w', (album) => game.order[album]),
+    best,
+    winners: [...counts].filter(([, n]) => n === best).map(([key]) => key).sort(),
     ranking: [...score].map(([pid, points]) => ({ pid, points })).sort((a, b) => b.points - a.points),
   };
 }

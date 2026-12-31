@@ -4,7 +4,9 @@ import { picture } from './draw.js';
 import { pages } from './game.js';
 
 const WIDTH = 1080;
-const FONT = 'ui-rounded, "Arial Rounded MT Bold", "Segoe UI", system-ui, sans-serif';
+const TITLE = '"Titan One", "Arial Rounded MT Bold", sans-serif';
+const BODY = 'Fredoka, "Segoe UI", system-ui, sans-serif';
+const HUES = ['#ffc914', '#4fe0d0', '#ff8fc0', '#ff9a3d', '#8fd14f', '#8db4ff', '#d3a4ff', '#ff7a6b'];
 
 function wrap(ctx, text, width) {
   const lines = [''];
@@ -23,40 +25,73 @@ function wrap(ctx, text, width) {
   return lines.filter(Boolean);
 }
 
+function panel(ctx, x, y, w, height, color) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(x, y, w, height, 36); else ctx.rect(x, y, w, height);
+  ctx.fill();
+}
+
+/** L'auvent rayé et les confettis des écrans, repris sur l'image. */
+function decor(ctx, height) {
+  ctx.fillStyle = '#d81e5b';
+  ctx.fillRect(0, 0, WIDTH, height);
+  const colors = ['#ffc914', '#4fe0d0', '#ff8fc0', '#ffffff', '#ff7b1c'];
+  // Semé au hasard, mais toujours pareil : le même album donne la même image.
+  let seed = 7;
+  const random = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  for (let i = 0; i < height / 9; i += 1) {
+    ctx.save();
+    ctx.translate(random() * WIDTH, 100 + random() * height);
+    ctx.rotate(i);
+    ctx.fillStyle = colors[i % colors.length];
+    ctx.fillRect(-10, -5, 20, 10);
+    ctx.restore();
+  }
+  for (let i = 0; i < 18; i += 1) {
+    ctx.fillStyle = i % 2 ? '#ffffff' : '#ffc914';
+    ctx.fillRect(i * 60, 0, 60, 46);
+    ctx.beginPath();
+    ctx.arc(i * 60 + 30, 46, 30, 0, Math.PI);
+    ctx.fill();
+  }
+}
+
 export function albumImage(game, entries, album) {
   const list = pages(game, entries, album);
+  const seats = Object.keys(game.players).sort();
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
-  const textFont = `600 50px ${FONT}`;
+  const textFont = `400 50px ${TITLE}`;
   ctx.font = textFont;
   const blocks = list.map(({ entry, by }) => {
-    const who = game.players[by];
-    if (entry.k === 'd') return { who, ops: entry.o, height: 860 };
+    const who = { ...game.players[by], color: HUES[seats.indexOf(by) % HUES.length] };
+    if (entry.k === 'd') return { who, ops: entry.o, height: 880 };
     const lines = wrap(ctx, entry.v, WIDTH - 200);
-    return { who, lines, height: 80 + lines.length * 64 + 50 };
+    return { who, lines, height: 90 + lines.length * 64 + 50 };
   });
   canvas.width = WIDTH;
-  canvas.height = 190 + blocks.reduce((sum, b) => sum + b.height + 40, 0) + 40;
-  ctx.fillStyle = '#0e3b2e';
-  ctx.fillRect(0, 0, WIDTH, canvas.height);
-  ctx.fillStyle = '#ffd24a';
-  ctx.font = `800 62px ${FONT}`;
-  ctx.fillText(`L’album de ${game.players[game.order[album]].name}`, 60, 95, WIDTH - 120);
-  ctx.fillStyle = '#cfe3d8';
-  ctx.font = `500 34px ${FONT}`;
-  ctx.fillText(`Gribouille · ${new Date(game.t ?? Date.now()).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}`, 60, 148);
-  let y = 190;
+  canvas.height = 280 + blocks.reduce((sum, b) => sum + b.height + 40, 0) + 30;
+  decor(ctx, canvas.height);
+  panel(ctx, 50, 106, WIDTH - 100, 140, '#231335');
+  ctx.fillStyle = '#ffc914';
+  ctx.font = `400 56px ${TITLE}`;
+  ctx.fillText(`L’album de ${game.players[game.order[album]].name}`, 90, 172, WIDTH - 180);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = `500 32px ${BODY}`;
+  ctx.fillText(`Allô Picasso ?  ${new Date(game.t ?? Date.now()).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}`, 90, 222);
+  let y = 280;
   for (const block of blocks) {
-    ctx.fillStyle = '#fffdf6';
-    ctx.fillRect(50, y, WIDTH - 100, block.height);
-    ctx.fillStyle = '#5b6b62';
-    ctx.font = `600 34px ${FONT}`;
-    ctx.fillText(`${block.who.av ?? ''} ${block.who.name}`, 90, y + 52, WIDTH - 200);
-    if (block.ops) ctx.drawImage(picture(block.ops), 170, y + 78, 740, 740);
-    else {
-      ctx.fillStyle = '#14231d';
+    panel(ctx, 50, y, WIDTH - 100, block.height, block.who.color);
+    ctx.fillStyle = '#231335';
+    ctx.font = `600 36px ${BODY}`;
+    ctx.fillText(`${block.who.av ?? ''} ${block.who.name}`, 90, y + 60, WIDTH - 200);
+    if (block.ops) {
+      panel(ctx, 150, y + 86, 780, 766, '#ffffff');
+      ctx.drawImage(picture(block.ops), 170, y + 99, 740, 740);
+    } else {
       ctx.font = textFont;
-      block.lines.forEach((line, i) => ctx.fillText(line, 90, y + 125 + i * 64));
+      block.lines.forEach((line, i) => ctx.fillText(line, 90, y + 136 + i * 64));
     }
     y += block.height + 40;
   }
@@ -65,10 +100,12 @@ export function albumImage(game, entries, album) {
 
 const slug = (name) => name.normalize('NFD').replace(/[^\w]+/g, '-').replace(/^-|-$/g, '').toLowerCase() || 'joueur';
 
-export function albumFile(game, entries, album) {
+export async function albumFile(game, entries, album) {
+  // Sans attendre les polices, la première image sortirait dans une police de secours.
+  await Promise.all([document.fonts.load(`50px ${TITLE}`), document.fonts.load(`500 32px ${BODY}`)]).catch(() => {});
   return new Promise((resolve) => {
     albumImage(game, entries, album).toBlob((blob) => {
-      resolve(new File([blob], `gribouille-${album + 1}-${slug(game.players[game.order[album]].name)}.jpg`, { type: 'image/jpeg' }));
+      resolve(new File([blob], `allo-picasso-${album + 1}-${slug(game.players[game.order[album]].name)}.jpg`, { type: 'image/jpeg' }));
     }, 'image/jpeg', 0.9);
   });
 }
@@ -89,7 +126,7 @@ export async function saveFiles(files) {
   }
 }
 
-const SHELF = 'gribouille.albums';
+const SHELF = 'gribouille.albums'; // ancien nom du jeu, gardé pour ne pas perdre les souvenirs
 
 export function shelf() {
   try { return JSON.parse(localStorage.getItem(SHELF)) ?? []; } catch { return []; }

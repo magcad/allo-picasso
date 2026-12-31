@@ -71,9 +71,10 @@ test('votes : pas pour soi, ex æquo gardés', () => {
   const g = make(3); const e = new Map();
   for (let a = 0; a < 3; a += 1) { e.set(`${a}-0`, T('z')); e.set(`${a}-1`, D); e.set(`${a}-2`, T('y')); }
   const by = (a) => G.holder(g, a, 1);
-  const votes = new Map([[by(0), { b: '0-1' }], [by(1), { b: '0-1' }], [by(2), { b: '1-1', w: 0 }]]);
+  const votes = new Map([[by(0), { b: '0-1' }], [by(1), { b: '0-1' }], [by(2), { b: '1-1' }]]);
   const r = G.results(g, e, votes);
-  assert.deepEqual(r.beau, { votes: 1, winners: ['0-1', '1-1'] });
+  assert.equal(r.best, 1);
+  assert.deepEqual(r.winners, ['0-1', '1-1']);
 });
 
 test('les messages mal formés sont écartés', () => {

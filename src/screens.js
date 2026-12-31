@@ -6,7 +6,7 @@ import * as G from './game.js';
 import {
   app, memory, AVATARS, setMe, online, isChief, chief, playing, enter, join, quit, startGame, backToLobby,
   submit, skip, revealAt, moveReveal, vote, step, startedAt, duration, late, takeSeat, newCode, parseCode,
-  mySheet, canReopen, reopen,
+  mySheet, canReopen, reopen, hue,
 } from './main.js';
 import { formatCode } from './room.js';
 import { h, swap, toast, clock, confetti } from './ui.js';
@@ -18,9 +18,12 @@ import { VERSION } from './version.js';
 
 const link = () => `${location.origin}${location.pathname}#${app.code}`;
 const who = (pid) => app.game?.players?.[pid] ?? app.players.get(pid) ?? { name: '?', av: '🙂' };
-const tag = (pid) => h('span.tag', {}, h('b', {}, who(pid).av), who(pid).name);
+const face = (pid) => h('b.av', { style: `--c:${hue(pid)}` }, who(pid).av);
+const tag = (pid) => h('span.tag', { style: `--c:${hue(pid)}` }, face(pid), who(pid).name);
 const plural = (n, one, many = `${one}s`) => `${n} ${n > 1 ? many : one}`;
-const logo = () => h('h1.logo', {}, 'Gribouille');
+const word = (text, from) => h('span.word', { 'aria-hidden': 'true' }, ...[...text].map((c, i) => h('i', { style: `--i:${from + i}` }, c)));
+const logo = () => h('h1.logo', { 'aria-label': 'Allô Picasso ?' },
+  h('img', { src: 'mascotte.svg', alt: '' }), h('span.words', {}, word('Allô', 0), word('Picasso\u00a0?', 4)));
 
 // ---- Minuit -----------------------------------------------------------------------------
 
@@ -49,9 +52,9 @@ setInterval(() => {
 function home() {
   const invited = Boolean(app.code);
   const name = h('input', { type: 'text', value: app.me.name, maxLength: 16, placeholder: 'Ton prénom', 'aria-label': 'Ton prénom', autocomplete: 'given-name', enterkeyhint: 'go' });
-  const face = h('button.face', { onclick: () => {
+  const head = h('button.face', { onclick: () => {
     setMe({ av: AVATARS[(AVATARS.indexOf(app.me.av) + 1) % AVATARS.length] });
-    face.textContent = app.me.av;
+    head.textContent = app.me.av;
   }, 'aria-label': 'Changer de tête' }, app.me.av);
   const code = h('input.code', { type: 'text', maxLength: 7, placeholder: 'ABC 234', 'aria-label': 'Code de la partie', autocapitalize: 'characters', autocomplete: 'off', spellcheck: false });
   const named = () => {
@@ -75,9 +78,9 @@ function home() {
   const saved = shelf();
   return {
     el: h('main.home', {}, logo(),
-      h('p.lead', {}, 'Une phrase, un dessin, une phrase, un dessin… et à la fin plus rien à voir.'),
+      h('p.lead', {}, 'Tu dessines, ton voisin devine, et tout part en vrille.'),
       h('section.card', {},
-        h('div.me', {}, face, name),
+        h('div.me', {}, head, name),
         h('p.hint', {}, 'Touche la tête pour en changer.'),
         invited
           ? h('button.primary', { onclick: () => go(app.code) }, `Rejoindre la partie ${formatCode(app.code)}`)
@@ -116,7 +119,7 @@ function lobby() {
   const countdown = h('p.countdown');
   const invite = async () => {
     try {
-      if (navigator.share) await navigator.share({ title: 'Gribouille', url: link() });
+      if (navigator.share) await navigator.share({ title: 'Allô Picasso ?', url: link() });
       else { await navigator.clipboard.writeText(link()); toast('Lien copié.'); }
     } catch { /* partage annulé */ }
   };
@@ -151,7 +154,7 @@ function lobby() {
       const present = list.filter(([pid]) => online(pid));
       const boss = chief();
       count.textContent = present.length ? `${plural(present.length, 'joueur')} à table` : 'On attend les joueurs';
-      swap(people, list.map(([pid, p]) => h(online(pid) ? 'li' : 'li.off', {}, h('b', {}, p.av), p.name,
+      swap(people, list.map(([pid, p]) => h(online(pid) ? 'li' : 'li.off', {}, face(pid), h('span', {}, p.name),
         pid === boss && h('small', {}, 'lance la partie'), !online(pid) && h('small', {}, 'écran éteint'))));
       const enough = present.length >= G.MIN_PLAYERS;
       if (isChief()) {
@@ -191,7 +194,7 @@ function task(s) {
   const draftKey = `brouillon.${app.game.id}.${s}`;
   const before = mySheet(s); // présente si l'on modifie une feuille déjà validée
   let sent = false;
-  const send = (entry) => { if (!sent) { sent = true; submit(s, entry); } };
+  const send = (entry) => { if (!sent) { sent = true; confetti(1800, 45); submit(s, entry); } };
   const bar = h('header.bar', {}, progress(s), time.el);
 
   if (kind === 'draw') {
@@ -225,7 +228,7 @@ function task(s) {
   };
   return {
     el: h('main.play', {}, bar,
-      h('p.order', {}, kind === 'first' ? 'Écris une phrase, la plus farfelue possible' : 'Que vois-tu sur ce dessin ?'),
+      h('p.order.ask', {}, kind === 'first' ? 'Écris une phrase, la plus farfelue possible' : 'Mais qu’est-ce que c’est que ce dessin\u00a0?'),
       from && picture(from.o),
       field,
       kind === 'first' && h('button', { onclick: () => { field.value = idea(); memory.set(draftKey, field.value); } }, 'Donne-moi une idée'),
@@ -239,7 +242,7 @@ function roster(s, el) {
   swap(el, app.game.order.map((pid) => {
     const busy = waiting.includes(pid);
     const editing = busy && app.entries.get(G.keyOf(G.albumFor(app.game, pid, s), s))?.e;
-    return h(busy ? 'li' : 'li.done', {}, h('b', {}, who(pid).av), who(pid).name,
+    return h(busy ? 'li' : 'li.done', {}, face(pid), h('span', {}, who(pid).name),
       h('small', {}, !busy ? 'fini' : !online(pid) ? 'écran éteint' : editing ? 'modifie…' : 'en cours…'),
       busy && !app.tv && pid !== app.me.pid && late(pid, s) && h('button.mini', { onclick: () => skip(pid, s) }, editing ? 'Ne plus attendre' : 'Passer son tour'));
   }));
@@ -253,7 +256,7 @@ function wait(s) {
   let painted = 0;
   return {
     el: h('main.play', {}, h('header.bar', {}, progress(s), time.el),
-      h('h2', {}, 'C’est envoyé !'),
+      h('h2', {}, 'C’est dans la boîte !'),
       mine?.k === 'd' ? picture(mine.o, 480) : mine?.k === 't' ? h('p.bubble', {}, mine.v) : h('p.lead', {}, 'Pas de feuille ce tour-ci, la suite arrive.'),
       edit,
       h('section.card', {}, h('h2', {}, 'On attend tout le monde'), people)),
@@ -304,7 +307,7 @@ function tvplay() {
 // ---- Révélation -------------------------------------------------------------------------
 
 function page({ entry, by }, animate) {
-  return h(`article.page.${entry.k === 'd' ? 'drawn' : 'told'}`, {}, tag(by),
+  return h(`article.page.${entry.k === 'd' ? 'drawn' : 'told'}`, { style: `--c:${hue(by)}` }, tag(by),
     entry.k === 'd' ? (animate ? replay(entry.o) : picture(entry.o, app.tv ? 800 : 640)) : h('p.bubble', {}, entry.v));
 }
 
@@ -363,37 +366,14 @@ function reveal() {
 
 // ---- Votes ------------------------------------------------------------------------------
 
-const PRIZES = [
-  { key: 'b', result: 'beau', icon: '🎨', title: 'Le plus beau dessin' },
-  { key: 'f', result: 'drole', icon: '😂', title: 'Le dessin le plus drôle' },
-  { key: 'w', result: 'vrille', icon: '🌀', title: 'L’album le plus parti en vrille' },
-];
-
 function ballot() {
-  const el = h('main.play');
-  const choice = {};
-  const drawings = G.allDrawings(app.game, app.entries).filter((d) => d.by !== app.me.pid)
-    .map((d) => ({ ...d, thumb: picture(d.entry.o, 320) }));
-  const albums = app.game.order.map((pid, a) => ({ pid, a, list: G.pages(app.game, app.entries, a) }))
-    .filter(({ pid, list }) => pid !== app.me.pid && list.length > 1);
-  const show = (i) => {
-    if (i >= PRIZES.length) { vote(choice); return; }
-    const prize = PRIZES[i];
-    const pick = (value) => { choice[prize.key] = value; show(i + 1); };
-    swap(el, h('header.bar', {}, h('span.progress', {}, `Vote ${i + 1} sur ${PRIZES.length}`)),
-      h('h2', {}, `${prize.icon} ${prize.title}`),
-      prize.key === 'w'
-        ? h('div.stack', {}, ...albums.map(({ pid, a, list }) => {
-          const told = list.filter((p) => p.entry.k === 't');
-          return h('button.choice', { onclick: () => pick(a) }, tag(pid),
-            h('span', {}, `« ${told[0]?.entry.v ?? '…'} »`), told.length > 1 && h('span', {}, `→ « ${told[told.length - 1].entry.v} »`));
-        }))
-        : h('div.grid', {}, ...drawings.map((d) => h('button.choice', { onclick: () => pick(d.key) }, d.thumb, h('span', {}, d.prompt)))),
-      h('button.quiet', { onclick: () => pick(null) }, 'Je ne choisis pas'));
-    scrollTo(0, 0);
+  const drawings = G.allDrawings(app.game, app.entries).filter((d) => d.by !== app.me.pid);
+  return {
+    el: h('main.play', {}, h('h2.bigtitle', {}, 'Le plus beau dessin\u00a0?'),
+      h('p.lead', {}, 'Touche ton préféré. Les tiens n’y sont pas, bien essayé.'),
+      h('div.grid', {}, ...drawings.map((d) => h('button.choice', { onclick: () => vote({ b: d.key }) }, picture(d.entry.o, 320), h('span', {}, d.prompt)))),
+      h('button.quiet', { onclick: () => vote({ b: null }) }, 'Je ne choisis pas')),
   };
-  show(0);
-  return { el };
 }
 
 function votewait() {
@@ -402,7 +382,7 @@ function votewait() {
   return {
     el: h('main.play', {}, h('h2', {}, 'Le jury délibère'), h('section.card', {}, people), actions),
     update() {
-      swap(people, app.game.order.map((pid) => h(app.votes.has(pid) ? 'li.done' : 'li', {}, h('b', {}, who(pid).av), who(pid).name,
+      swap(people, app.game.order.map((pid) => h(app.votes.has(pid) ? 'li.done' : 'li', {}, face(pid), h('span', {}, who(pid).name),
         h('small', {}, app.votes.has(pid) ? 'a voté' : online(pid) ? 'hésite…' : 'écran éteint'))));
       swap(actions, isChief() && h('button', { onclick: () => moveReveal({ ...revealAt(), p: 'e' }) }, 'Voir les résultats sans attendre'));
     },
@@ -429,16 +409,18 @@ function keepsakes(game, entries) {
 }
 
 function end() {
-  const prizes = h('div.prizes');
+  const title = h('h2.bigtitle');
+  const prizes = h('section.card.prizes');
   const ranking = h('ol.ranking');
+  const podium = h('div.podium');
   const actions = h('div.stack');
   const box = app.tv ? null : keepsakes(app.game, app.entries);
   if (box) setTimeout(box.prepare, 800);
   const drawings = new Map(G.allDrawings(app.game, app.entries).map((d) => [d.key, d]));
   let signature = '';
   return {
-    el: h('main.end', {}, h('h2.bigtitle', {}, 'Et les trophées vont à…'), prizes,
-      h('section.card', {}, h('h2', {}, 'Classement'), ranking),
+    el: h('main.end', {}, title, prizes,
+      h('section.card.standing', {}, h('h2', {}, 'Classement'), podium, ranking),
       box && h('section.card', {}, h('h2', {}, 'Souvenirs'), h('p.hint', {}, 'Chaque album devient une image à garder. Ils restent aussi dans « Souvenirs », sur l’accueil.'), box),
       actions),
     update() {
@@ -446,22 +428,20 @@ function end() {
       if (now !== signature) {
         signature = now;
         const r = G.results(app.game, app.entries, app.votes);
-        swap(prizes, PRIZES.map((prize) => {
-          const { winners, votes } = r[prize.result];
-          return h('section.card.prize', {}, h('h3', {}, `${prize.icon} ${prize.title}`),
-            !winners.length && h('p.hint', {}, 'Personne n’a voté.'),
-            ...winners.slice(0, 2).map((w) => {
-              if (prize.key === 'w') {
-                const told = G.pages(app.game, app.entries, w).filter((p) => p.entry.k === 't');
-                return h('div', {}, tag(app.game.order[w]), h('p.bubble', {}, `« ${told[0]?.entry.v ?? '…'} » → « ${told[told.length - 1]?.entry.v ?? '…'} »`));
-              }
-              const d = drawings.get(w);
-              return h('div', {}, tag(d.by), picture(d.entry.o, 480), h('p.hint', {}, d.prompt));
-            }),
-            winners.length > 0 && h('p.hint', {}, `${plural(votes, 'vote')}${winners.length > 1 ? ', ex æquo' : ''}`));
-        }));
+        title.textContent = r.winners.length > 1 ? 'Les plus beaux dessins\u00a0!' : 'Le plus beau dessin\u00a0!';
+        prizes.dataset.count = String(Math.min(4, r.winners.length));
+        swap(prizes, !r.winners.length && h('p.hint', {}, 'Personne n’a voté. L’art est mort.'),
+          ...r.winners.slice(0, 4).map((key) => {
+            const d = drawings.get(key);
+            return h('div.prize', {}, picture(d.entry.o, 640), tag(d.by), h('p.hint', {}, d.prompt));
+          }));
         const medals = ['🥇', '🥈', '🥉'];
         const scores = [...new Set(r.ranking.map((x) => x.points))];
+        const top = r.ranking.filter((x) => x.points).slice(0, 3);
+        swap(podium, [1, 0, 2].filter((i) => top[i]).map((i) => {
+          const place = scores.indexOf(top[i].points);
+          return h(`div.place.p${place + 1}`, {}, face(top[i].pid), h('strong', {}, who(top[i].pid).name), h('span.block', {}, String(place + 1)));
+        }));
         swap(ranking, r.ranking.map(({ pid, points }) => h('li', {}, h('b', {}, (points && medals[scores.indexOf(points)]) || '·'), tag(pid), h('small', {}, plural(points, 'vote')))));
       }
       swap(actions, !app.tv && (isChief()

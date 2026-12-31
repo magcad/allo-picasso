@@ -53,11 +53,13 @@ async function run() {
   for (let i = 0; i < N * N; i++) {
     if (i === N * 2 - 1 && stop === 'reveal') return;
     const f = i % 2 ? tv : boss; const label = i % N < N - 1 ? 'Suite' : i === N * N - 1 ? 'votes' : 'Album suivant';
-    (await until(`bouton ${label} (${i})`, () => btn(f, label))).click(); await wait(520);
+    (await until(`bouton ${label} (${i})`, () => btn(f, label))).click();
+    const last = i % N === N - 1; const over = i === N * N - 1;
+    await until(`page ${i + 2} partout`, () => P.every((g) => (over ? screen(g) === 'vote' : $$(g, '.page').length === (last ? 1 : (i % N) + 2)))); await wait(520);
   }
   await until('vote', () => P.every((f) => screen(f) === 'vote')); log('vote');
   if (stop === 'vote') return;
-  for (const f of P) for (let i = 0; i < 3; i++) (await until('bulletin', () => $(f, '.choice'))).click();
+  for (const f of P) (await until('bulletin', () => $(f, '.choice'))).click();
   await until('trophées', () => [tv, ...P].every((f) => screen(f) === 'end')); log('trophées partout');
   const strip = (f) => $(f, '.prizes').textContent + $(f, '.ranking').textContent;
   if (new Set([tv, ...P].map(strip)).size !== 1) throw new Error('résultats différents selon les écrans');
@@ -110,5 +112,6 @@ async function absent(P) {
   }
   await until('révélation', () => P.every((f) => screen(f) === 'reveal')); log('révélation sans l’absent');
 }
+window.vue = (i) => { document.getElementById('log').style.display = 'none'; [...document.querySelectorAll('iframe')].forEach((f, j) => { f.style.display = i === j ? '' : 'none'; }); };
 run().then(() => { window.done = 'OK'; log('OK'); }, (e) => { window.done = `ÉCHEC ${e.message}`; log(window.done); }).finally(() => { if (errors.length) log(`erreurs : ${errors.join(' | ')}`); });
 </script></html>

@@ -1,9 +1,8 @@
-# Gribouille
+# Allô Picasso ?
 
-Une phrase, un dessin, une phrase, un dessin… et à la fin plus rien à voir. Le téléphone arabe
-dessiné, à jouer en famille, chacun sur son téléphone.
+Tu dessines, ton voisin devine, et tout part en vrille. Le téléphone arabe dessiné, à jouer en famille, chacun sur son téléphone.
 
-👉 **[Jouer](https://magcad.github.io/gribouille/)** : magcad.github.io/gribouille
+👉 **[Jouer](https://magcad.github.io/allo-picasso/)** : magcad.github.io/allo-picasso
 
 Rien à installer, aucun compte. Inspiré du principe de Gartic Phone, sans lien avec lui.
 
@@ -14,7 +13,7 @@ Rien à installer, aucun compte. Inspiré du principe de Gartic Phone, sans lien
 3. Le premier arrivé choisit le rythme et lance la partie.
 4. À la fin, les albums défilent : bouton « Suite » sur le téléphone de l'auteur, sur celui du
    premier arrivé, ou flèches du clavier de l'ordinateur.
-5. On vote, puis chacun peut enregistrer les albums en images.
+5. Chacun vote pour le plus beau dessin (pas le sien), puis peut enregistrer les albums en images.
 
 Sans télé, « Créer une partie » sur un téléphone suffit : la révélation défile sur tous les écrans.
 
@@ -40,6 +39,7 @@ src/game.js     règles, fonctions pures
 src/room.js     salon : chiffrement, registres, rattrapage     src/mqtt.js  protocole
 src/main.js     état, actions, choix de l'écran                src/screens.js  écrans
 src/draw.js     planche à dessin, relecture animée             src/album.js  images souvenirs
+app.css         une couleur de fond par étape                  fonts/  Titan One, Fredoka (licence OFL)
 src/ideas.js    phrases proposées                              src/qr.js  QR code
 ```
 
@@ -53,3 +53,6 @@ node --test               # règles, protocole, chiffrement
 `test/partie.html` joue une partie entière avec quatre joueurs et une télé, à travers les vrais
 relais (`?n=8`, `?cas=absent`, `?cas=chrono`). `?j=2` dans l'adresse du jeu donne un second joueur
 dans le même navigateur.
+
+Le jeu s'est d'abord appelé Gribouille : ce nom reste dans les clés de stockage du navigateur et du
+salon, pour ne pas perdre les souvenirs déjà enregistrés.

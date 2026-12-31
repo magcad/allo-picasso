@@ -1,6 +1,6 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "gribouille", "runtimeExecutable": "python", "runtimeArgs": ["tools/serve.py"], "port": 8127, "autoPort": true }
+    { "name": "allo-picasso", "runtimeExecutable": "python", "runtimeArgs": ["tools/serve.py"], "port": 8127, "autoPort": true }
   ]
 }

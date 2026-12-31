@@ -28,14 +28,14 @@ export function toast(message) {
 
 export const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-export function confetti(ms = 6000) {
+export function confetti(ms = 6000, count = 140) {
   if (document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const canvas = h('canvas.confetti', { width: innerWidth, height: innerHeight });
   document.body.append(canvas);
   const ctx = canvas.getContext('2d');
-  const colors = ['#ffd24a', '#ff6b57', '#fffdf6', '#5fd0e0', '#ff9fc6'];
-  const bits = Array.from({ length: 140 }, (_, i) => ({
-    x: Math.random() * innerWidth, y: -Math.random() * innerHeight, v: 90 + Math.random() * 160,
+  const colors = ['#ffc914', '#ff3d7f', '#ffffff', '#4fe0d0', '#ff7b1c', '#8db4ff'];
+  const bits = Array.from({ length: count }, (_, i) => ({
+    x: Math.random() * innerWidth, y: -Math.random() * innerHeight, v: (ms > 4000 ? 90 : 420) + Math.random() * 160,
     a: Math.random() * 6, s: 6 + Math.random() * 8, c: colors[i % colors.length],
   }));
   const start = performance.now();
@@ -46,7 +46,7 @@ export function confetti(ms = 6000) {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     for (const b of bits) {
       b.y += b.v * dt; b.a += dt * 4;
-      if (b.y > innerHeight && now - start < ms - 2500) b.y = -20;
+      if (b.y > innerHeight && now - start < ms - 2500 && ms > 4000) b.y = -20;
       ctx.save();
       ctx.translate(b.x + Math.sin(b.a) * 18, b.y);
       ctx.rotate(b.a);

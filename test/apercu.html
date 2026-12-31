@@ -1,12 +1,13 @@
 <!doctype html><html lang="fr"><meta charset="utf-8"><title>Aperçus</title><link rel="stylesheet" href="../app.css">
 <!-- Image souvenir, et planche à dessin sur un petit téléphone avec la phrase la plus longue. -->
-<body><div id="x" style="display:flex;gap:20px;align-items:start;padding:10px"></div>
+<body><div id="x" data-x style="display:flex;gap:20px;align-items:start;padding:10px"></div>
 <script type="module">
 import { albumImage, albumFile } from '../src/album.js';
 const draw = [[1, 1, 250, 400, 400, 200, 550, 400, 400, 600, 250, 400, 400, 200], [6, -1, 400, 400], [12, 2, 100, 700, 700, 700]];
 const long = 'Un hibou anticonstitutionnellement coincé dans une montgolfière avec trois pingouins et une raclette géante à minuit pile';
 const game = { id: 't', t: Date.now(), order: ['a', 'b', 'c'], rounds: 3, players: { a: { name: 'Mamie', av: '🦊' }, b: { name: 'Tonton Jean', av: '🤖' }, c: { name: 'Zoé', av: '🐸' } } };
 const entries = new Map([['0-0', { k: 't', v: long }], ['0-1', { k: 'd', o: draw }], ['0-2', { k: 't', v: 'Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaah !' }]]);
+await albumFile(game, entries, 0); // charge aussi les polices
 const c = albumImage(game, entries, 0); c.style.height = '900px'; document.getElementById('x').append(c);
 window.file = await albumFile(game, entries, 0).then((f) => `${f.name} ${Math.round(f.size / 1024)} ko ${c.width}×${c.height}`);
 localStorage.setItem('gribouille600.moi', JSON.stringify({ pid: 'zz', name: 'Zoé', av: '🐸' }));
