@@ -34,6 +34,7 @@ async function run() {
   if (q.get('cas') === 'chrono') return chrono(P);
   if (q.get('cas') === 'absent') return absent(P);
   if (q.get('cas') === 'modif') return modif(P);
+  if (q.get('cas') === 'mur') return mur(P, tv);
   const boss = await until('chef', () => P.find((f) => btn(f, 'C’est parti')));
   const mode = $(boss, 'select'); mode.value = seer ? 'propheties' : 'classique'; mode.dispatchEvent(new Event('change'));
   btn(boss, 'C’est parti').click();
@@ -96,7 +97,7 @@ async function modif(P) {
   [a, b, c].forEach((f, i) => { $(f, 'textarea').value = `version une ${i}`; fini(f); });
   (await until('Modifier', () => btn(a, 'Modifier ma phrase'))).click();
   await until('phrase retrouvée', () => $(a, 'textarea')?.value === 'version une 0');
-  await until('les autres le voient', () => $(b, '.people').textContent.includes('modifie')); log('modification visible chez les autres');
+  await until('les autres le voient', () => $(b, '.faces').textContent.includes('modifie')); log('modification visible chez les autres');
   $(d, 'textarea').value = 'version une 3'; fini(d); await wait(2500);
   if (screen(a) !== 'task' || screen(d) !== 'wait') throw new Error('la table n’a pas attendu'); log('la table attend');
   $(a, 'textarea').value = 'version corrigée'; fini(a); await until('tour 2', at(2));
@@ -113,6 +114,33 @@ async function modif(P) {
   (await until('Modifier', () => btn(a, 'Modifier ma phrase'))).click(); await wait(800); a.remove(); P.shift(); fill(d); fini(d); log('l’auteur disparaît en modifiant');
   (await until('Ne plus attendre', () => btn(b, 'Ne plus attendre'), 60000)).click();
   await until('tour 4', at(4)); if (!P.every((f) => $(f, '.order').textContent.length)) throw new Error('consigne vide'); log('la version validée a servi');
+}
+// En attendant : mur commun et émoticônes, sans déranger celui qui écrit encore.
+async function mur(P, tv) {
+  if (document.hidden) log('attention : page cachée, les émoticônes ne s’animent pas');
+  await start(P, 'libre'); await until('tour 1', () => P.every((f) => screen(f) === 'task'));
+  const [a, b, c, d] = P; const pixels = (f) => $(f, '.wall-sheet').toDataURL();
+  P.filter((f) => f !== d).forEach((f, i) => { $(f, 'textarea').value = `phrase ${i}`; btn(f, 'J’ai fini').click(); });
+  await until('attente', () => [a, b, c].every((f) => screen(f) === 'wait')); const blank = pixels(a);
+  const line = (f, y, steps = 30) => { const k = $(f, '.wall-sheet'); const r = k.getBoundingClientRect(); const W = f.contentWindow;
+    const ev = (t, x, v) => k.dispatchEvent(new W.PointerEvent(t, { pointerId: 1, button: t === 'pointerdown' ? 0 : -1, bubbles: true, cancelable: true, clientX: r.left + x * r.width, clientY: r.top + v * r.height }));
+    ev('pointerdown', .1, y); for (let i = 1; i <= steps; i++) ev('pointermove', .1 + .8 * ((i % 60) / 60), y + .08 * Math.sin(i / 3)); ev('pointerup', .9, y); };
+  const same = (what, list = [a, b, c, tv]) => until(what, () => new Set(list.map(pixels)).size === 1 && pixels(a) !== blank, 8000);
+  line(a, .2); line(b, .5); line(c, .8); line(a, .35); await same('mur identique partout'); log('trois joueurs dessinent : même mur partout, télé comprise');
+  const full = pixels(a); line(b, .65, 600); await same('long trait'); log('très long trait : même mur partout');
+  while (pixels(b) !== full) { const was = pixels(b); $(b, '.wall button[aria-label^="Annuler"]').click(); await wait(30); if (pixels(b) === was) throw new Error('annulation sans effet'); }
+  await until('annulation partout', () => [a, c, tv].every((f) => pixels(f) === full)); log('annuler : mes traits seulement, partout');
+  b.contentWindow.location.reload(); await wait(300); await until('mur retrouvé', () => screen(b) === 'wait' && pixels(b) === full, 20000); log('rechargement : mur retrouvé');
+  const name = names[P.indexOf(a)]; const head = await until('tête', () => $(b, `button.head[aria-label$="${name}"]`));
+  if ($(b, `button.head[aria-label$="${names[P.indexOf(d)]}"]`)) throw new Error('on peut viser quelqu’un qui écrit');
+  head.click(); await until('canard parti', () => { $(b, 'button[aria-label="Envoyer 🦆"]').click(); return $(b, '.emote'); }); // refusé tant que la connexion n'est pas revenue
+  const seen = new Set(); let big = false;
+  await until('canard reçu', () => { [a, b, c, tv].forEach((f) => { if ($(f, '.emote')) seen.add(f); }); big ||= $(a, '.emote-big')?.textContent === `🦆${names[P.indexOf(b)]}`; return big && seen.size === 4; });
+  if ($(d, '.emote, .emote-big') || $(c, '.emote-big')) throw new Error('émoticône au mauvais endroit'); log('canard reçu en grand, vu en petit par les autres et la télé');
+  if (stop === 'mur') return;
+  await until('émoticônes parties', () => ![a, b, c, tv].some((f) => $(f, '.emote, .emote-big'))); await wait(400);
+  $(d, 'textarea').value = 'dernière'; btn(d, 'J’ai fini').click(); await until('tour 2', () => P.every((f) => $(f, '.pad-sheet')));
+  await until('mur vide', () => pixels(tv) === blank && $(tv, '.wall-empty:not([hidden])')); log('tour suivant : mur neuf');
 }
 const fill = (f) => { $(f, 'textarea').value = 'dernière'; };
 // Un joueur disparaît pour de bon : on passe son tour une fois, puis plus personne ne l'attend.

@@ -31,8 +31,8 @@ const py = (op, i) => op[3 + 2 * i];
 
 /** Trace le tronçon `i` d'un geste. Le tracé en direct et la relecture passent tous deux par
  *  ici : le remplissage retrouve donc exactement les mêmes contours. */
-function segment(ctx, op, i, last) {
-  const color = COLORS[op[0]] ?? COLORS[1];
+export function segment(ctx, op, i, last) {
+  const color = typeof op[0] === 'string' ? op[0] : COLORS[op[0]] ?? COLORS[1]; // le mur donne sa couleur en clair
   const width = SIZES[op[1]] ?? SIZES[0];
   if (i === 0) {
     ctx.fillStyle = color;

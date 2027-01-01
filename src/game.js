@@ -168,6 +168,35 @@ export function cleanEntry(raw) {
   return null;
 }
 
+// ---- Mur de gribouillis : chaque joueur tient la liste de ses traits pour le tour en cours ----
+// mur : { s: tour, o: [[heure, épaisseur, x, y, x, y…]] }
+
+const WALL_NUMBERS = 3000; // environ 12 ko par joueur : le mur ne doit jamais retarder le jeu
+
+/** Ajoute ce que `change` fait à mes traits ; quand la place manque, les plus anciens s'effacent. */
+export function editWall(mine, s, change) {
+  const o = change(mine?.s === s ? mine.o : []);
+  const last = o[o.length - 1];
+  // Toujours après le trait d'avant, même si l'horloge recule.
+  if (o.length > 1 && last[0] <= o[o.length - 2][0]) o[o.length - 1] = [o[o.length - 2][0] + 1, ...last.slice(1)];
+  let total = o.reduce((sum, op) => sum + op.length, 0);
+  while (o.length > 1 && total > WALL_NUMBERS) total -= o.shift().length;
+  return { s, o };
+}
+
+export function cleanWall(raw) {
+  if (!raw || !Number.isInteger(raw.s) || !Array.isArray(raw.o) || raw.o.length > WALL_NUMBERS) return null;
+  const fine = raw.o.every((op) => Array.isArray(op) && op.length >= 4 && op.length % 2 === 0 && op.every(Number.isFinite) && [0, 1, 2].includes(op[1]));
+  return fine && raw.o.reduce((sum, op) => sum + op.length, 0) <= WALL_NUMBERS * 2 ? { s: raw.s, o: raw.o } : null;
+}
+
+/** Tous les traits d'un tour, dans le même ordre sur chaque écran. */
+export function wallStrokes(walls, s) {
+  const out = [];
+  for (const [pid, w] of walls) if (w.s === s) for (const op of w.o) out.push({ key: `${pid}:${op[0]}`, pid, op });
+  return out.sort((a, b) => a.op[0] - b.op[0] || (a.pid < b.pid ? -1 : 1));
+}
+
 export function cleanGame(raw) {
   if (!raw || typeof raw.id !== 'string' || !/^[a-z0-9]{4,20}$/.test(raw.id) || !Number.isFinite(raw.n)) return null;
   if (raw.lobby) return { id: raw.id, n: raw.n, lobby: true };

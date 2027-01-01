@@ -5,6 +5,7 @@ import { Room, newCode, parseCode } from './room.js';
 import { SCREENS } from './screens.js';
 import { keep } from './album.js';
 import { toast, confetti, h } from './ui.js';
+import { EMOTES } from './emotes.js';
 
 const query = new URLSearchParams(location.search);
 // Le jeu s'appelait Gribouille : la clé reste, pour garder prénoms et souvenirs déjà enregistrés.
@@ -34,6 +35,7 @@ export const app = {
   entries: new Map(),
   skips: new Set(), // feuilles que la table a décidé de ne plus attendre
   votes: new Map(),
+  walls: new Map(), // pid → ses traits sur le mur de gribouillis
   reveal: null, // { p: 'a' | 'v' | 'e', a, s, n }
   settings: memory.get('reglages', { pace: 'normal', rounds: 0 }),
 };
@@ -66,7 +68,7 @@ export function enter(code, { tv = false } = {}) {
   const hash = `#${code}${tv ? '/tv' : ''}`;
   if (location.hash !== hash) history.replaceState(null, '', location.pathname + location.search + hash);
   if (!app.room) {
-    app.room = new Room(code, { onData: receive, onState: refresh });
+    app.room = new Room(code, { onData: receive, onState: refresh, onCast: receiveEmote });
     app.room.open().catch(() => toast('Ce navigateur ne permet pas de se connecter. Essaie Chrome ou Safari à jour.'));
   }
   if (tv) document.documentElement.classList.add('tv');
@@ -106,6 +108,11 @@ function receive(scope, name, value, retained) {
     if (kind === 'e' || kind === 'x') addEntry(rest, kind === 'x' ? { k: 'x' } : G.cleanEntry(value));
     else if (kind === 'v' && value && typeof value === 'object') app.votes.set(rest, value);
     else if (kind === 'r') receiveReveal(value);
+    // Les miens ne servent qu'à retrouver un mur perdu : ici, j'ai toujours la dernière version.
+    else if (kind === 'w' && app.game.order.includes(rest) && !(rest === app.me.pid && app.walls.has(rest))) {
+      const mur = G.cleanWall(value);
+      if (mur) app.walls.set(rest, mur);
+    }
   }
   refresh();
 }
@@ -133,6 +140,7 @@ function receiveGame(raw) {
   app.entries = new Map();
   app.skips = new Set();
   app.votes = new Map();
+  app.walls = new Map();
   app.reveal = null;
   pace = { floor: 0, next: 0, since: 0 };
   if (next.lobby) return;
@@ -141,6 +149,8 @@ function receiveGame(raw) {
     app.entries.set(key, value);
     app.room.put(next.id, `e-${key}`, value);
   }
+  const mur = memory.get('mur');
+  if (mur?.id === next.id) app.walls.set(app.me.pid, mur.wall);
   app.room.follow(next.id);
 }
 
@@ -223,6 +233,40 @@ export function reopen(s) {
   const key = G.keyOf(G.albumFor(app.game, app.me.pid, s), s);
   app.skips.delete(key);
   hand(key, { ...mySheet(s), e: 1 });
+}
+
+// ---- En attendant les autres ---------------------------------------------------------------
+
+/** Modifie mes traits sur le mur. Envoi groupé : plusieurs traits rapides font un seul message. */
+let wallTimer = null;
+export function doodle(s, change) {
+  const { id } = app.game;
+  const mur = G.editWall(app.walls.get(app.me.pid), s, change);
+  app.walls.set(app.me.pid, mur);
+  memory.set('mur', { id, wall: mur });
+  wallTimer ??= setTimeout(() => {
+    wallTimer = null;
+    if (app.game?.id === id) app.room.put(id, `w-${app.me.pid}`, app.walls.get(app.me.pid));
+  }, 300);
+  refresh();
+}
+
+let emoted = 0;
+export function sendEmote(to, e) {
+  if (Date.now() - emoted < 400) return;
+  // Rien ne le renverrait plus tard : mieux vaut le dire que de faire semblant.
+  if (!app.room.connected) { toast('Connexion en cours, réessaie dans un instant.'); return; }
+  emoted = Date.now();
+  const value = { g: app.game.id, from: app.me.pid, to, e };
+  app.room.cast(value);
+  receiveEmote(value);
+}
+
+/** Seuls l'écran d'attente et la télé montrent les émoticônes : elles ne dérangent pas qui joue. */
+function receiveEmote(raw) {
+  const { game } = app;
+  if (!game?.order || raw?.g !== game.id || !EMOTES[raw.e] || raw.from === raw.to) return;
+  if (game.order.includes(raw.from) && game.order.includes(raw.to)) current.emote?.(raw);
 }
 
 export function skip(pid, step) {

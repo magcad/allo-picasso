@@ -51,6 +51,27 @@ test('index.html charge tous les modules dans la version annoncée', () => {
   assert.ok(html.includes(`app.css?v=${VERSION}`));
 });
 
+test('mur : même ordre partout, place bornée, un tour à la fois, rien de mal formé', () => {
+  const line = (t, n = 2) => [t, 1, ...Array.from({ length: n * 2 }, (_, i) => i)];
+  let a = G.editWall(null, 1, (o) => [...o, line(50)]);
+  a = G.editWall(a, 1, (o) => [...o, line(10)]); // horloge qui recule
+  assert.deepEqual(a.o.map((op) => op[0]), [50, 51]);
+  const b = { s: 1, o: [line(50), line(70)] };
+  const keys = (w) => G.wallStrokes(w, 1).map((x) => x.key);
+  assert.deepEqual(keys(new Map([['a', a], ['b', b]])), ['a:50', 'b:50', 'a:51', 'b:70']);
+  assert.deepEqual(keys(new Map([['b', b], ['a', a]])), keys(new Map([['a', a], ['b', b]])));
+  assert.deepEqual(keys(new Map([['a', { ...a, s: 0 }]])), []);
+  assert.deepEqual(G.editWall(a, 2, (o) => [...o, line(99)]).o.length, 1);
+  assert.deepEqual(G.editWall(a, 1, (o) => o.slice(0, -1)).o.map((op) => op[0]), [50]);
+  assert.deepEqual(G.editWall(a, 1, () => []).o, []);
+  let full = null;
+  for (let t = 1; t < 60; t += 1) full = G.editWall(full, 0, (o) => [...o, line(t, 200)]);
+  assert.ok(JSON.stringify(full).length < 20000);
+  assert.equal(full.o[full.o.length - 1][0], 59);
+  assert.ok(G.cleanWall(full) && G.cleanWall({ s: 0, o: [] }));
+  for (const bad of [null, {}, { s: 0 }, { s: 0, o: [[1, 1, 2]] }, { s: 0, o: [[1, 9, 2, 3]] }, { s: 0, o: [[1, 1, 'x', 3]] }, { s: 0, o: [line(1, 9000)] }]) assert.equal(G.cleanWall(bad), null);
+});
+
 test('prophéties : chacun est prédit une fois, par un autre, et ne dessine pas son propre sort', () => {
   for (let n = 3; n <= 16; n += 1) {
     const g = { ...make(n), mode: 'propheties' };

@@ -70,14 +70,15 @@ const randomId = () => hex(crypto.getRandomValues(new Uint8Array(6)));
 
 export class Room {
   /** `onData(scope, name, value, retained)` pour chaque registre ; `onState()` pour la connexion. */
-  constructor(code, { onData, onState, brokers = BROKERS }) {
-    Object.assign(this, { code, onData, onState, brokers });
+  constructor(code, { onData, onState, onCast = () => {}, brokers = BROKERS }) {
+    Object.assign(this, { code, onData, onState, onCast, brokers });
     this.id = randomId();
     this.links = [];
     this.scopes = new Set(['m']);
     this.outbox = new Map(); // chemin → { bytes, at, acked } : nos propres écritures
     this.store = new Map(); // chemin → { t, iv, bytes } : dernière version connue de chaque registre
     this.relayed = new Map(); // chemin → heure du dernier passage sur le réseau
+    this.heard = []; // derniers messages éphémères, qui arrivent par deux relais
     this.closed = false;
   }
 
@@ -97,7 +98,7 @@ export class Room {
         },
         onMessage: (m) => this._receive(m),
       });
-      for (const scope of [...this.scopes, 'q']) link.subscribe(`${this.channel}/${scope}/+`);
+      for (const scope of [...this.scopes, 'q', 'z']) link.subscribe(`${this.channel}/${scope}/+`);
       return link;
     });
     this.timer = setInterval(() => this._resend(), 2500);
@@ -145,6 +146,13 @@ export class Room {
     this.links.forEach((l) => l.publish(`${this.channel}/${path}`, bytes));
   }
 
+  /** Message éphémère : ni conservé, ni redemandé. S'il se perd, tant pis. */
+  async cast(value) {
+    const path = `z/${this.id}`;
+    const bytes = await seal(this.key, path, value);
+    this.links.forEach((l) => l.publish(`${this.channel}/${path}`, bytes));
+  }
+
   _answer({ scopes, have }) {
     if (!Array.isArray(scopes) || !have) return;
     const asked = Date.now();
@@ -189,6 +197,12 @@ export class Room {
     if (scope === 'q') {
       // Deux relais, une seule question : on n'y répond qu'une fois.
       if (path !== `q/${this.id}` && this.lastQuestion !== iv) { this.lastQuestion = iv; this._answer(value); }
+      return;
+    }
+    if (scope === 'z') {
+      if (path === `z/${this.id}` || this.heard.includes(iv)) return;
+      this.heard = [iv, ...this.heard].slice(0, 60);
+      this.onCast(value);
       return;
     }
     if (!Number.isFinite(value.t) || (this.store.get(path)?.t ?? 0) >= value.t) return;

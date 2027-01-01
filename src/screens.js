@@ -6,11 +6,13 @@ import * as G from './game.js';
 import {
   app, memory, AVATARS, setMe, online, isChief, chief, playing, enter, join, quit, startGame, backToLobby,
   submit, skip, revealAt, moveReveal, vote, step, startedAt, duration, late, takeSeat, newCode, parseCode,
-  mySheet, canReopen, reopen, hue,
+  mySheet, canReopen, reopen, hue, doodle, sendEmote,
 } from './main.js';
 import { formatCode } from './room.js';
 import { h, swap, toast, clock, confetti } from './ui.js';
 import { pad, picture, replay } from './draw.js';
+import { wall } from './wall.js';
+import { EMOTES, fly, receiveBig } from './emotes.js';
 import { ideasFor } from './ideas.js';
 import { qrImage } from './qr.js';
 import { albumFile, saveFiles, shelf } from './album.js';
@@ -255,31 +257,74 @@ function task(s) {
   };
 }
 
-function roster(s, el) {
+/** Où en est chacun. La liste n'est refaite que si elle change : sinon un message reçu entre
+ *  l'appui et le relâchement ferait perdre le clic. */
+function roster(s, el, draw = row) {
   const waiting = G.missing(app.game, app.entries, s);
-  swap(el, app.game.order.map((pid) => {
+  const list = app.game.order.map((pid) => {
     const busy = waiting.includes(pid);
-    const editing = busy && app.entries.get(G.keyOf(G.albumFor(app.game, pid, s), s))?.e;
-    return h(busy ? 'li' : 'li.done', {}, face(pid), h('span', {}, who(pid).name),
-      h('small', {}, !busy ? 'fini' : !online(pid) ? 'écran éteint' : editing ? 'modifie…' : 'en cours…'),
-      busy && !app.tv && pid !== app.me.pid && late(pid, s) && h('button.mini', { onclick: () => skip(pid, s) }, editing ? 'Ne plus attendre' : 'Passer son tour'));
-  }));
+    const editing = Boolean(busy && app.entries.get(G.keyOf(G.albumFor(app.game, pid, s), s))?.e);
+    const state = !busy ? 'fini' : !online(pid) ? 'écran éteint' : editing ? 'modifie…' : 'en cours…';
+    return { pid, busy, editing, state, slow: busy && !app.tv && pid !== app.me.pid && late(pid, s) };
+  });
+  const now = JSON.stringify(list);
+  if (el.signature === now) return list;
+  el.signature = now;
+  swap(el, list.map((p) => draw(p, s)));
+  return list;
 }
 
+const pass = ({ pid, editing }, s, name = '') => h('button.mini', { onclick: () => skip(pid, s) }, `${editing ? 'Ne plus attendre' : 'Passer son tour'}${name}`);
+const row = (p, s) => h(p.busy ? 'li' : 'li.done', { 'data-pid': p.pid }, face(p.pid), h('span', {}, who(p.pid).name), h('small', {}, p.state), p.slow && pass(p, s));
+
+const headOf = (el, pid) => [...el.children].find((li) => li.dataset.pid === pid)?.querySelector('.av');
+const flight = (el, { from, to, e }) => fly(e, headOf(el, from), headOf(el, to));
+
+/** Les traits de tous, chacun dans la couleur de son auteur. */
+const scribbles = (s) => G.wallStrokes(app.walls, s).map(({ key, pid, op }) => ({ key, op: [hue(pid), ...op.slice(1)] }));
+
 function wait(s) {
-  const people = h('ul.people');
+  const people = h('ul.faces');
+  const slow = h('div.chips');
+  const picker = h('div.picker', { hidden: true });
+  const hint = h('p.hint');
+  let target = null;
+  const aim = (pid) => {
+    target = pid;
+    picker.hidden = !pid;
+    hint.hidden = Boolean(pid);
+    for (const li of people.children) li.classList.toggle('aimed', li.dataset.pid === pid);
+    if (pid) swap(picker, h('p.hint', {}, `Pour ${who(pid).name}`), h('div.tools', {}, ...EMOTES.map((c, e) => h('button.tool', { onclick: () => sendEmote(pid, e), 'aria-label': `Envoyer ${c}` }, c))));
+  };
+  const head = (p) => {
+    const inside = [face(p.pid), h('span', {}, p.pid === app.me.pid ? 'Toi' : who(p.pid).name), h('small', {}, p.state)];
+    const open = !p.busy && p.pid !== app.me.pid;
+    return h(p.busy ? 'li' : 'li.done', { 'data-pid': p.pid },
+      open ? h('button.head', { onclick: () => aim(target === p.pid ? null : p.pid), 'aria-label': `Envoyer un emoji à ${who(p.pid).name}` }, ...inside) : h('div.head', {}, ...inside));
+  };
+  const board = wall({ strokes: () => scribbles(s), color: hue(app.me.pid), edit: (fn) => doodle(s, fn) });
+  const show = () => {
+    const before = people.signature;
+    const list = roster(s, people, head);
+    if (people.signature === before) return;
+    swap(slow, list.filter((p) => p.slow).map((p) => pass(p, s, ` : ${who(p.pid).name}`)));
+    aim(list.some((p) => p.pid === target && !p.busy) ? target : null);
+    hint.textContent = list.some((p) => !p.busy && p.pid !== app.me.pid) ? 'Touche une tête pour envoyer un emoji.' : 'Tu es le premier à finir !';
+  };
   const time = timer(s);
   const mine = mySheet(s);
   const edit = h('button', { onclick: () => reopen(s) }, mine?.k === 'd' ? 'Modifier mon dessin' : 'Modifier ma phrase');
   let painted = 0;
   return {
     el: h('main.play', {}, h('header.bar', {}, progress(s), time.el),
-      h('h2', {}, 'C’est dans la boîte !'),
-      mine?.k === 'd' ? picture(mine.o, 480) : mine?.k === 't' ? h('p.bubble', {}, mine.v) : h('p.lead', {}, 'Pas de feuille ce tour-ci, la suite arrive.'),
-      edit,
-      h('section.card', {}, h('h2', {}, 'On attend tout le monde'), people)),
-    update() { roster(s, people); edit.hidden = !canReopen(s); },
-    tick() { time.left(); edit.hidden = !canReopen(s); if (Date.now() - painted > 2000) { painted = Date.now(); roster(s, people); } },
+      h('div.mine', {}, mine?.k === 'd' && picture(mine.o, 240),
+        h('div.stack', {}, h('h2', {}, mine && mine.k !== 'x' ? 'C’est dans la boîte !' : 'Pas de feuille ce tour-ci, la suite arrive.'),
+          mine?.k === 't' && h('p.said', {}, `« ${mine.v} »`), edit)),
+      h('section.card.company', {}, people, hint, picker, slow),
+      h('section.stack', {}, h('h2', {}, 'Le mur de gribouillis'), board.el, h('p.hint', {}, 'Tout le monde le voit, même la télé. Ne dévoile pas ta feuille !'))),
+    update() { show(); board.paint(); edit.hidden = !canReopen(s); },
+    tick() { time.left(); edit.hidden = !canReopen(s); if (Date.now() - painted > 2000) { painted = Date.now(); show(); } },
+    emote(value) { flight(people, value); if (value.to === app.me.pid) receiveBig(value.e, who(value.from).name); },
   };
 }
 
@@ -304,12 +349,15 @@ function tvplay() {
   const title = h('h2');
   const people = h('ul.people');
   const time = h('p.tvtime');
+  const board = wall({ strokes: () => scribbles(step()) });
   return {
-    el: h('main.tvplay', {}, h('header.bar', {}, logo(), h('p.bigcode', {}, formatCode(app.code))), title, time, people),
+    el: h('main.tvplay', {}, h('header.bar', {}, logo(), h('p.bigcode', {}, formatCode(app.code))), title, time, people, board.el),
+    emote(value) { flight(people, value); },
     update() {
       const s = Math.min(step(), app.game.rounds - 1);
       title.textContent = s === 0 ? (app.game.mode === 'propheties' ? `Chacun prédit l’année ${G.prophecyYear(app.game.t)} de quelqu’un` : 'Chacun écrit sa phrase') : `Tour ${s + 1} sur ${app.game.rounds}`;
       roster(s, people);
+      board.paint();
     },
     tick() {
       const s = step();
